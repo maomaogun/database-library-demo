@@ -1,0 +1,5 @@
+*.bat text eol=crlf
+*.accdb binary
+*.dll binary
+*.pyd binary
+*.exe binary

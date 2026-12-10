@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>借閱趣｜校園圖書與學習資源借閱管理系統（展示版）</title>
+<meta name="claude:search" content="A demo web front end for a campus library and learning-resource lending system, built for a database course group project. Users browse resource cards, register loans, return or renew items, see overdue lists, member histories, loan statistics and reservations, and view the SQL behind each screen. Warm cream editorial style with navy and terracotta accents and geometric illustrations; data is a snapshot exported from an MS Access database.">
+<style>
+/* VOICE: 溫暖、像校園刊物的編輯風；IDEA: 圖書館借閱櫃台的一本手冊；PICTURE: 幾何插畫的資源卡；COLOUR: 米白底、深藍主色、陶橘重點；TYPE: 正黑體＋Georgia 數字 */
+:root{
+  --bg:#f6f1e8; --paper:#fffdf9; --line:#e7dfd2; --ink:#1f2d3d; --muted:#7a7266;
+  --navy:#1f3550; --navy2:#2b4768; --orange:#c8643c; --orange-l:#f6e3d8; --sand:#efe6d8; --teal:#3f7f7a;
+  --ok:#3f7f5a; --ok-l:#e3efe6; --bad:#b4472f; --bad-l:#f7e2dc; --mid:#a8742a; --mid-l:#f7ecd9;
+  --r:16px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 "Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif}
+.num,.big{font-family:Georgia,"Times New Roman",serif}
+button{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 頂部導覽 */
+header{position:sticky;top:0;z-index:20;background:rgba(246,241,232,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:1240px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:18px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--navy);white-space:nowrap}
+.logo svg{flex:none}
+.logo small{font-weight:400;color:var(--muted);font-size:12px;display:block;line-height:1.1}
+nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
+nav button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;color:var(--ink);font-size:14px;white-space:nowrap}
+nav button:hover{background:var(--sand)}
+nav button.on{background:var(--navy);color:#fff}
+nav .cta{background:var(--orange);color:#fff;font-weight:700}
+nav .cta:hover{background:#b3552f}
+nav .cta.on{background:#9e4826}
+.badge{display:inline-block;margin-left:6px;background:var(--bad);color:#fff;border-radius:999px;font-size:11px;padding:0 7px;line-height:18px}
+
+main{max-width:1240px;margin:0 auto;padding:28px 24px 60px}
+.page{display:none}.page.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:4px 0 22px}
+.head h1{margin:0;font-size:30px;line-height:1.15;color:var(--navy);letter-spacing:.5px}
+.head p{margin:6px 0 0;color:var(--muted)}
+.sqlbtn{all:unset;cursor:pointer;font:600 12px Consolas,monospace;color:var(--navy);border:1px solid var(--line);background:var(--paper);padding:8px 12px;border-radius:999px;white-space:nowrap}
+.sqlbtn:hover{border-color:var(--navy)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:22px}
+.card h3{margin:0 0 14px;font-size:17px;color:var(--navy)}
+.grid{display:grid;gap:18px}
+.muted{color:var(--muted)}
+.empty{padding:36px;text-align:center;color:var(--muted)}
+
+/* 首頁 */
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;align-items:center;margin-bottom:26px}
+.hero h1{font-size:44px;line-height:1.1;margin:0 0 12px;color:var(--navy)}
+.hero h1 em{font-style:normal;color:var(--orange)}
+.hero p{color:var(--muted);margin:0 0 20px;font-size:16px}
+.searchbox{display:flex;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:6px 6px 6px 18px}
+.searchbox input{flex:1;border:0;outline:0;background:transparent;font:inherit;font-size:16px}
+.art{background:var(--sand);border-radius:24px;aspect-ratio:16/10;overflow:hidden}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:26px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi .v{font-family:Georgia,serif;font-size:32px;line-height:1.1;color:var(--navy)}
+.kpi .l{font-size:13px;color:var(--muted)}
+.kpi.dark{background:var(--navy);border-color:var(--navy)}.kpi.dark .v,.kpi.dark .l{color:#fff}
+.kpi.warn .v{color:var(--bad)}
+.sec{display:flex;align-items:baseline;justify-content:space-between;margin:8px 0 14px}
+.sec h2{margin:0;font-size:20px;color:var(--navy)}
+.sec a{color:var(--orange);cursor:pointer;font-size:14px}
+
+/* 資源卡 */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.rc{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:transform .15s, box-shadow .15s}
+.rc:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(31,53,80,.10)}
+.rc .th{aspect-ratio:16/9;background:var(--sand);display:block}
+.rc .bd{padding:14px 16px 16px}
+.rc .cat{font-size:12px;color:var(--orange);font-weight:700}
+.rc .t{font-weight:700;font-size:16px;margin:2px 0 4px;line-height:1.35}
+.rc .a{font-size:13px;color:var(--muted);min-height:20px}
+.rc .ft{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill.ok{background:var(--ok-l);color:var(--ok)}.pill.bad{background:var(--bad-l);color:var(--bad)}
+.pill.mid{background:var(--mid-l);color:var(--mid)}.pill.gray{background:var(--sand);color:var(--muted)}.pill.navy{background:#e4eaf2;color:var(--navy)}
+
+/* 篩選 */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.chip{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font-size:14px;white-space:nowrap}
+.chip:hover{border-color:var(--navy)}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+input[type=search],input[type=text],select{font:inherit;font-size:15px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+input:focus,select:focus{outline:2px solid #c9d5e3;border-color:var(--navy)}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:999px;background:var(--navy);color:#fff;font-weight:700;font-size:14px;white-space:nowrap}
+.btn:hover{background:var(--navy2)}
+.btn.orange{background:var(--orange)}.btn.orange:hover{background:#b3552f}
+.btn.ghost{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:6px 13px;font-size:13px}
+.btn[disabled]{opacity:.4;pointer-events:none}
+
+/* 表格 */
+.tbl{border:1px solid var(--line);border-radius:14px;overflow:auto;max-height:64vh;background:var(--paper)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{position:sticky;top:0;background:#f8f3ea;text-align:left;font-size:12.5px;color:var(--muted);font-weight:700;padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 14px;border-bottom:1px solid #f0e9de;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#fbf7f0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* 借閱表單（步驟） */
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.stepno{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px;margin-right:8px}
+.picker{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.picker input{border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%}
+.picker .list{max-height:330px;overflow:auto}
+.opt{padding:11px 16px;border-bottom:1px solid #f3ece1;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.opt:hover{background:#fbf7f0}
+.opt.sel{background:var(--orange-l);box-shadow:inset 4px 0 0 var(--orange)}
+.opt small{color:var(--muted)}
+.confirm{margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--navy);color:#fff;border-radius:var(--r);padding:18px 22px}
+.confirm .t{font-size:13px;color:#b9c7d8}.confirm .b{font-size:17px;font-weight:700;margin-top:2px}
+.confirm .b span{color:#f2b493}
+
+/* 統計 */
+.dash{display:grid;grid-template-columns:280px 1fr;gap:18px}
+.bignum{display:flex;flex-direction:column;justify-content:center}
+.bignum .big{font-size:76px;line-height:1;color:var(--navy)}
+.bignum .big small{font-size:20px;margin-left:4px;color:var(--muted)}
+.vbars{display:flex;align-items:flex-end;gap:14px;height:240px;padding-top:24px}
+.vb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px}
+.vb .bar{width:100%;max-width:46px;border-radius:8px 8px 0 0;background:var(--navy)}
+.vb:nth-child(even) .bar{background:var(--orange)}
+.vb .n{font-family:Georgia,serif;font-size:15px;color:var(--navy)}
+.vb .lb{font-size:12px;color:var(--muted);text-align:center;white-space:nowrap}
+.rank{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.rk{border-radius:14px;padding:16px;background:var(--sand)}
+.rk:first-child{background:var(--navy);color:#fff}
+.rk .no{font-family:Georgia,serif;font-size:34px;line-height:1}
+.rk .tt{font-weight:700;margin-top:8px}
+.rk .ss{font-size:13px;opacity:.8}
+.hbars .row{display:grid;grid-template-columns:180px 1fr 40px;gap:12px;align-items:center;margin:8px 0;font-size:14px}
+.hbars .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbars .tr{height:12px;border-radius:999px;background:var(--sand);overflow:hidden}
+.hbars .fl{height:100%;border-radius:999px;background:var(--navy)}
+.hbars .row:nth-child(-n+3) .fl{background:var(--orange)}
+
+/* 讀者 */
+.who{display:flex;gap:16px;align-items:center;margin:4px 0 18px}
+.av{width:56px;height:56px;border-radius:50%;background:var(--orange);color:#fff;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none}
+.mini{display:flex;gap:10px;margin-left:auto}
+.mini div{background:var(--sand);border-radius:12px;padding:8px 16px;text-align:center;font-size:12px;color:var(--muted)}
+.mini b{display:block;font-family:Georgia,serif;font-size:22px;color:var(--navy)}
+
+/* 對話框與提示 */
+.modal-bg{position:fixed;inset:0;background:rgba(31,45,61,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal-bg.show{display:flex}
+.modal{background:var(--paper);border-radius:18px;max-width:780px;width:100%;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.modal header{position:static;background:none;backdrop-filter:none;padding:18px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.modal h4{margin:0;font-size:18px;color:var(--navy)}
+.modal .body{padding:20px 22px;max-height:66vh;overflow:auto;line-height:1.75}
+.modal footer{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;background:#f8f3ea}
+pre.sql{margin:0 0 16px;background:#1f2d3d;color:#e8e1d4;padding:16px;border-radius:12px;overflow:auto;font:13px/1.6 Consolas,monospace;white-space:pre}
+pre.sql .kw{color:#f2b493;font-weight:700} pre.sql .cm{color:#93a1b1;font-style:italic} pre.sql .st{color:#a8d5c2} pre.sql .pm{color:#ff8f7a;font-weight:700}
+.sqlname{font:700 13px Consolas,monospace;color:var(--orange);margin:4px 0 8px}
+.toast{position:fixed;right:24px;bottom:24px;z-index:60;display:flex;flex-direction:column;gap:10px}
+.toast div{background:var(--navy);color:#fff;padding:13px 18px;border-radius:14px;font-weight:600;max-width:400px;animation:fade .25s}
+.toast div.ok{background:var(--teal)}.toast div.err{background:var(--bad)}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#bbb}.dot.ok{background:#4caf7a}.dot.bad{background:var(--bad)}
+.offline{background:var(--bad-l);color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:18px;font-weight:600;display:none}
+footer.site{max-width:1240px;margin:0 auto;padding:0 24px 30px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between}
+
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.hero,.steps,.dash{grid-template-columns:1fr}.rank{grid-template-columns:1fr}}
+@media (max-width:700px){.bar{flex-wrap:wrap}nav{margin-left:0}.hero h1{font-size:32px}.kpis{grid-template-columns:repeat(2,1fr)}.hbars .row{grid-template-columns:110px 1fr 32px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="9" fill="#1f3550"/><rect x="8" y="9" width="7" height="16" rx="1.5" fill="#f6f1e8"/><rect x="16.5" y="9" width="5" height="16" rx="1.5" fill="#c8643c"/><rect x="22.5" y="11" width="4" height="14" rx="1.5" fill="#efe6d8" transform="rotate(8 24 18)"/></svg>
+      <div>借閱趣<small>校園圖書與學習資源借閱管理系統</small></div>
+    </div>
+    <nav id="nav">
+      <button data-p="home" class="on">首頁</button>
+      <button data-p="search">館藏</button>
+      <button data-p="return">歸還／續借</button>
+      <button data-p="overdue">逾期<span class="badge" id="navOver">–</span></button>
+      <button data-p="member">讀者</button>
+      <button data-p="stats">統計</button>
+      <button data-p="resv">預約</button>
+      <button data-p="loan" class="cta">＋ 借閱登記</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="offline" id="offline">無法連線到後端或資料庫，請確認啟動視窗沒有關閉。</div>
+
+  <!-- 首頁 -->
+  <section class="page on" id="p-home">
+    <div class="hero">
+      <div>
+        <h1>校園學習資源，<br><em>一站</em>查詢與借閱</h1>
+        <p id="heroSub">圖書、期刊、平板筆電、研討室與教學器材，展示版：資料為 Access 資料庫快照，操作在瀏覽器內模擬，重新整理即還原。</p>
+        <div class="searchbox"><input id="heroQ" placeholder="搜尋書名、設備或作者…"><button class="btn orange" id="heroGo">搜尋</button></div>
+      </div>
+      <div class="art" id="heroArt"></div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="sec"><h2>熱門資源</h2><a onclick="go('stats')">看完整統計 →</a></div>
+    <div class="cards" id="hotCards"></div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:26px">
+      <div class="card"><h3>7 天內到期</h3><div id="dueSoon"></div></div>
+      <div class="card"><h3>逾期最久</h3><div id="overTop"></div></div>
+    </div>
+  </section>
+
+  <!-- 館藏 -->
+  <section class="page" id="p-search">
+    <div class="head"><div><h1>館藏查詢</h1><p>依名稱或作者搜尋，點選卡片查看每個副本的狀態</p></div><button class="sqlbtn" data-sql="search_resources,resource_copies">SQL</button></div>
+    <div class="filters">
+      <input type="search" id="q" placeholder="輸入名稱或作者關鍵字…" style="flex:1;min-width:240px">
+      <button class="btn" id="btnSearch">搜尋</button>
+    </div>
+    <div class="filters" id="catChips"></div>
+    <div class="cards" id="resCards"></div>
+  </section>
+
+  <!-- 借閱 -->
+  <section class="page" id="p-loan">
+    <div class="head"><div><h1>借閱登記</h1><p>選擇讀者與可借的副本，應還日依資源類別的可借天數自動計算</p></div><button class="sqlbtn" data-sql="available_copies,check_member,check_copy,create_loan">SQL</button></div>
+    <div class="steps">
+      <div class="card"><h3><span class="stepno">1</span>選擇讀者</h3><div class="picker"><input type="search" id="memQ" placeholder="搜尋姓名、編號或系所…"><div class="list" id="memList"></div></div></div>
+      <div class="card"><h3><span class="stepno">2</span>選擇可借的副本</h3><div class="picker"><input type="search" id="copyQ" placeholder="搜尋名稱或條碼…"><div class="list" id="copyList"></div></div></div>
+    </div>
+    <div class="confirm"><div><div class="t">借閱確認</div><div class="b" id="loanPreview">請先選擇讀者與副本</div></div><button class="btn orange" id="btnLoan" disabled>確認借出</button></div>
+  </section>
+
+  <!-- 歸還續借 -->
+  <section class="page" id="p-return">
+    <div class="head"><div><h1>歸還／續借</h1><p>每筆借閱最多續借 2 次，已逾期需先歸還</p></div><button class="sqlbtn" data-sql="open_loans,return_loan,loan_detail,renew_loan">SQL</button></div>
+    <div class="filters"><input type="search" id="openQ" placeholder="搜尋讀者、名稱或條碼…" style="flex:1;min-width:240px">
+      <button class="chip on" data-f="all">全部</button><button class="chip" data-f="over">只看逾期</button></div>
+    <div class="tbl"><table><thead><tr><th>編號</th><th>讀者</th><th>名稱</th><th>條碼</th><th>借出日</th><th>應還日</th><th class="num">續借</th><th>狀態</th><th></th></tr></thead><tbody id="openBody"></tbody></table></div>
+  </section>
+
+  <!-- 逾期 -->
+  <section class="page" id="p-overdue">
+    <div class="head"><div><h1>逾期未還</h1><p>尚未歸還且應還日早於今天，可依聯絡資料通知讀者</p></div><button class="sqlbtn" data-sql="overdue_loans">SQL</button></div>
+    <div class="tbl"><table><thead><tr><th>編號</th><th>讀者</th><th>電話</th><th>電子郵件</th><th>名稱</th><th>條碼</th><th>應還日</th><th class="num">逾期天數</th></tr></thead><tbody id="overBody"></tbody></table></div>
+  </section>
+
+  <!-- 讀者 -->
+  <section class="page" id="p-member">
+    <div class="head"><div><h1>讀者借閱紀錄</h1><p>選擇讀者，查看所有借閱紀錄與目前狀態</p></div><button class="sqlbtn" data-sql="members,member_loans">SQL</button></div>
+    <div class="card">
+      <select id="memSel" style="min-width:320px;margin-bottom:14px"></select>
+      <div id="memInfo"></div>
+      <div class="tbl"><table><thead><tr><th>編號</th><th>名稱</th><th>條碼</th><th>借出日</th><th>應還日</th><th>歸還日</th><th class="num">續借</th><th>狀態</th></tr></thead><tbody id="mlBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 統計 -->
+  <section class="page" id="p-stats">
+    <div class="head"><div><h1>借閱統計</h1><p>以 COUNT 與 GROUP BY 統計借閱次數</p></div><button class="sqlbtn" data-sql="top_resources,category_stats,member_type_stats">SQL</button></div>
+    <div class="dash">
+      <div class="card bignum"><div class="muted">累計借閱次數</div><div class="big" id="stTotal">0<small>次</small></div><div class="muted" id="stTypes" style="margin-top:12px;font-size:13px"></div></div>
+      <div class="card"><h3>各類別借閱次數</h3><div class="vbars" id="stCat"></div></div>
+    </div>
+    <div class="card" style="margin-top:18px"><h3>熱門資源排行</h3><div class="rank" id="stRank"></div><div class="hbars" id="stTop" style="margin-top:16px"></div></div>
+  </section>
+
+  <!-- 預約 -->
+  <section class="page" id="p-resv">
+    <div class="head"><div><h1>預約紀錄</h1><p>讀者對資源的預約與處理狀態</p></div><button class="sqlbtn" data-sql="reservations">SQL</button></div>
+    <div class="tbl"><table><thead><tr><th>編號</th><th>讀者</th><th>名稱</th><th>預約日</th><th>狀態</th></tr></thead><tbody id="resvBody"></tbody></table></div>
+  </section>
+</main>
+<footer class="site"><span>第 1 組｜MS Access＋SQL 期末專題</span><span class="status"><span class="dot" id="dbDot"></span><span id="dbState">連線中…</span>・<span id="today"></span></span></footer>
+
+<div class="modal-bg" id="modal"><div class="modal"><header><h4 id="mTitle"></h4><button class="btn ghost sm" onclick="closeModal()">✕</button></header><div class="body" id="mBody"></div><footer id="mFoot"></footer></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=d=>d?d.replaceAll('-','/'):'';
+// ===== 展示版：在瀏覽器內模擬後端 API（資料為 Access 資料庫快照，重新整理即還原）=====
+const SNAP = {"data": {"Categories": [{"CategoryID": 1, "CategoryName": "圖書", "LoanDays": 28, "Description": "一般圖書與教科書"}, {"CategoryID": 2, "CategoryName": "期刊雜誌", "LoanDays": 7, "Description": "期刊與雜誌"}, {"CategoryID": 3, "CategoryName": "平板與筆電", "LoanDays": 3, "Description": "可外借的行動裝置"}, {"CategoryID": 4, "CategoryName": "研討室", "LoanDays": 1, "Description": "小組討論空間，以天為單位預約"}, {"CategoryID": 5, "CategoryName": "教學器材", "LoanDays": 5, "Description": "投影機、麥克風等"}], "Resources": [{"ResourceID": 1, "Title": "資料庫系統概論", "Author": "林書瑋", "Publisher": "練習出版", "ISBN": "978-986-000-001-0", "CategoryID": 1}, {"ResourceID": 2, "Title": "SQL 查詢入門", "Author": "吳承翰", "Publisher": "示範圖書", "ISBN": "978-986-000-002-0", "CategoryID": 1}, {"ResourceID": 3, "Title": "教育心理學導論", "Author": "陳怡安", "Publisher": "練習出版", "ISBN": "978-986-000-003-0", "CategoryID": 1}, {"ResourceID": 4, "Title": "資訊倫理與社會", "Author": "林書瑋", "Publisher": "示範圖書", "ISBN": "978-986-000-004-0", "CategoryID": 1}, {"ResourceID": 5, "Title": "數位學習設計", "Author": "李沛珊", "Publisher": "示範圖書", "ISBN": "978-986-000-005-0", "CategoryID": 1}, {"ResourceID": 6, "Title": "課程與教學原理", "Author": "黃昱翔", "Publisher": "練習出版", "ISBN": "978-986-000-006-0", "CategoryID": 1}, {"ResourceID": 7, "Title": "統計學基礎", "Author": "周靜宜", "Publisher": "練習出版", "ISBN": "978-986-000-007-0", "CategoryID": 1}, {"ResourceID": 8, "Title": "Python 程式設計", "Author": "陳怡安", "Publisher": "示範圖書", "ISBN": "978-986-000-008-0", "CategoryID": 1}, {"ResourceID": 9, "Title": "閱讀理解策略", "Author": "劉冠廷", "Publisher": "練習出版", "ISBN": "978-986-000-009-0", "CategoryID": 1}, {"ResourceID": 10, "Title": "班級經營實務", "Author": "李沛珊", "Publisher": "示範圖書", "ISBN": "978-986-000-010-0", "CategoryID": 1}, {"ResourceID": 11, "Title": "教育測驗與評量", "Author": "周靜宜", "Publisher": "樣本文化", "ISBN": "978-986-000-011-0", "CategoryID": 1}, {"ResourceID": 12, "Title": "資料視覺化入門", "Author": "周靜宜", "Publisher": "樣本文化", "ISBN": "978-986-000-012-0", "CategoryID": 1}, {"ResourceID": 13, "Title": "學習科學概論", "Author": "周靜宜", "Publisher": "示範圖書", "ISBN": "978-986-000-013-0", "CategoryID": 1}, {"ResourceID": 14, "Title": "資訊素養與研究方法", "Author": "張庭宇", "Publisher": "範例出版社", "ISBN": "978-986-000-014-0", "CategoryID": 1}, {"ResourceID": 15, "Title": "教學媒體與設計", "Author": "張庭宇", "Publisher": "示範圖書", "ISBN": "978-986-000-015-0", "CategoryID": 1}, {"ResourceID": 16, "Title": "試算表商務分析", "Author": "黃昱翔", "Publisher": "示範圖書", "ISBN": "978-986-000-016-0", "CategoryID": 1}, {"ResourceID": 17, "Title": "程式設計教學法", "Author": "林書瑋", "Publisher": "練習出版", "ISBN": "978-986-000-017-0", "CategoryID": 1}, {"ResourceID": 18, "Title": "兒童發展與學習", "Author": "張庭宇", "Publisher": "樣本文化", "ISBN": "978-986-000-018-0", "CategoryID": 1}, {"ResourceID": 19, "Title": "臺灣教育史", "Author": "李沛珊", "Publisher": "範例出版社", "ISBN": "978-986-000-019-0", "CategoryID": 1}, {"ResourceID": 20, "Title": "學術寫作指引", "Author": "張庭宇", "Publisher": "練習出版", "ISBN": "978-986-000-020-0", "CategoryID": 1}, {"ResourceID": 21, "Title": "人機互動導論", "Author": "吳承翰", "Publisher": "樣本文化", "ISBN": "978-986-000-021-0", "CategoryID": 1}, {"ResourceID": 22, "Title": "教育科技趨勢", "Author": "張庭宇", "Publisher": "範例出版社", "ISBN": "978-986-000-022-0", "CategoryID": 1}, {"ResourceID": 23, "Title": "教育科技期刊", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 2}, {"ResourceID": 24, "Title": "資訊教育月刊", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 2}, {"ResourceID": 25, "Title": "學習科學季刊", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 2}, {"ResourceID": 26, "Title": "數位人文雜誌", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 2}, {"ResourceID": 27, "Title": "平板電腦 10 吋", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 3}, {"ResourceID": 28, "Title": "輕薄筆電", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 3}, {"ResourceID": 29, "Title": "繪圖平板", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 3}, {"ResourceID": 30, "Title": "備用筆電", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 3}, {"ResourceID": 31, "Title": "電子閱讀器", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 3}, {"ResourceID": 32, "Title": "研討室 A", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 4}, {"ResourceID": 33, "Title": "研討室 B", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 4}, {"ResourceID": 34, "Title": "研討室 C", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 4}, {"ResourceID": 35, "Title": "研討室 D", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 4}, {"ResourceID": 36, "Title": "可攜式投影機", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 5}, {"ResourceID": 37, "Title": "無線麥克風組", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 5}, {"ResourceID": 38, "Title": "簡報遙控筆", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 5}, {"ResourceID": 39, "Title": "網路攝影機", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 5}, {"ResourceID": 40, "Title": "行動喇叭", "Author": null, "Publisher": null, "ISBN": null, "CategoryID": 5}], "Copies": [{"CopyID": 1, "ResourceID": 1, "Barcode": "B00001", "Location": "圖書館 2F", "AddedDate": "2024-08-28", "CopyStatus": "在架"}, {"CopyID": 2, "ResourceID": 1, "Barcode": "B00002", "Location": "圖書館 2F", "AddedDate": "2024-11-26", "CopyStatus": "在架"}, {"CopyID": 3, "ResourceID": 2, "Barcode": "B00003", "Location": "圖書館 2F", "AddedDate": "2024-09-13", "CopyStatus": "在架"}, {"CopyID": 4, "ResourceID": 2, "Barcode": "B00004", "Location": "圖書館 2F", "AddedDate": "2024-07-13", "CopyStatus": "在架"}, {"CopyID": 5, "ResourceID": 3, "Barcode": "B00005", "Location": "圖書館 2F", "AddedDate": "2024-07-04", "CopyStatus": "在架"}, {"CopyID": 6, "ResourceID": 3, "Barcode": "B00006", "Location": "圖書館 2F", "AddedDate": "2024-08-21", "CopyStatus": "在架"}, {"CopyID": 7, "ResourceID": 4, "Barcode": "B00007", "Location": "圖書館 2F", "AddedDate": "2024-07-02", "CopyStatus": "在架"}, {"CopyID": 8, "ResourceID": 4, "Barcode": "B00008", "Location": "圖書館 2F", "AddedDate": "2024-04-03", "CopyStatus": "在架"}, {"CopyID": 9, "ResourceID": 5, "Barcode": "B00009", "Location": "圖書館 2F", "AddedDate": "2024-04-15", "CopyStatus": "維修"}, {"CopyID": 10, "ResourceID": 5, "Barcode": "B00010", "Location": "圖書館 2F", "AddedDate": "2024-03-04", "CopyStatus": "在架"}, {"CopyID": 11, "ResourceID": 6, "Barcode": "B00011", "Location": "圖書館 2F", "AddedDate": "2024-06-20", "CopyStatus": "在架"}, {"CopyID": 12, "ResourceID": 6, "Barcode": "B00012", "Location": "圖書館 2F", "AddedDate": "2024-01-04", "CopyStatus": "在架"}, {"CopyID": 13, "ResourceID": 7, "Barcode": "B00013", "Location": "圖書館 2F", "AddedDate": "2024-01-19", "CopyStatus": "在架"}, {"CopyID": 14, "ResourceID": 7, "Barcode": "B00014", "Location": "圖書館 2F", "AddedDate": "2024-03-18", "CopyStatus": "在架"}, {"CopyID": 15, "ResourceID": 8, "Barcode": "B00015", "Location": "圖書館 2F", "AddedDate": "2024-02-12", "CopyStatus": "在架"}, {"CopyID": 16, "ResourceID": 8, "Barcode": "B00016", "Location": "圖書館 2F", "AddedDate": "2024-10-01", "CopyStatus": "在架"}, {"CopyID": 17, "ResourceID": 9, "Barcode": "B00017", "Location": "圖書館 2F", "AddedDate": "2024-02-28", "CopyStatus": "在架"}, {"CopyID": 18, "ResourceID": 9, "Barcode": "B00018", "Location": "圖書館 2F", "AddedDate": "2024-04-20", "CopyStatus": "在架"}, {"CopyID": 19, "ResourceID": 10, "Barcode": "B00019", "Location": "圖書館 2F", "AddedDate": "2024-07-05", "CopyStatus": "在架"}, {"CopyID": 20, "ResourceID": 10, "Barcode": "B00020", "Location": "圖書館 2F", "AddedDate": "2024-11-09", "CopyStatus": "在架"}, {"CopyID": 21, "ResourceID": 11, "Barcode": "B00021", "Location": "圖書館 2F", "AddedDate": "2024-06-20", "CopyStatus": "在架"}, {"CopyID": 22, "ResourceID": 11, "Barcode": "B00022", "Location": "圖書館 2F", "AddedDate": "2024-06-16", "CopyStatus": "在架"}, {"CopyID": 23, "ResourceID": 12, "Barcode": "B00023", "Location": "圖書館 2F", "AddedDate": "2024-02-04", "CopyStatus": "在架"}, {"CopyID": 24, "ResourceID": 12, "Barcode": "B00024", "Location": "圖書館 2F", "AddedDate": "2024-08-15", "CopyStatus": "在架"}, {"CopyID": 25, "ResourceID": 13, "Barcode": "B00025", "Location": "圖書館 2F", "AddedDate": "2024-08-16", "CopyStatus": "在架"}, {"CopyID": 26, "ResourceID": 13, "Barcode": "B00026", "Location": "圖書館 2F", "AddedDate": "2024-05-03", "CopyStatus": "在架"}, {"CopyID": 27, "ResourceID": 14, "Barcode": "B00027", "Location": "圖書館 2F", "AddedDate": "2024-03-04", "CopyStatus": "在架"}, {"CopyID": 28, "ResourceID": 14, "Barcode": "B00028", "Location": "圖書館 2F", "AddedDate": "2024-12-11", "CopyStatus": "在架"}, {"CopyID": 29, "ResourceID": 15, "Barcode": "B00029", "Location": "圖書館 2F", "AddedDate": "2024-12-09", "CopyStatus": "在架"}, {"CopyID": 30, "ResourceID": 15, "Barcode": "B00030", "Location": "圖書館 2F", "AddedDate": "2024-08-27", "CopyStatus": "在架"}, {"CopyID": 31, "ResourceID": 16, "Barcode": "B00031", "Location": "圖書館 2F", "AddedDate": "2024-12-06", "CopyStatus": "維修"}, {"CopyID": 32, "ResourceID": 16, "Barcode": "B00032", "Location": "圖書館 2F", "AddedDate": "2024-09-01", "CopyStatus": "在架"}, {"CopyID": 33, "ResourceID": 17, "Barcode": "B00033", "Location": "圖書館 2F", "AddedDate": "2024-04-17", "CopyStatus": "在架"}, {"CopyID": 34, "ResourceID": 17, "Barcode": "B00034", "Location": "圖書館 2F", "AddedDate": "2024-06-05", "CopyStatus": "在架"}, {"CopyID": 35, "ResourceID": 18, "Barcode": "B00035", "Location": "圖書館 2F", "AddedDate": "2024-12-18", "CopyStatus": "在架"}, {"CopyID": 36, "ResourceID": 18, "Barcode": "B00036", "Location": "圖書館 2F", "AddedDate": "2024-01-25", "CopyStatus": "在架"}, {"CopyID": 37, "ResourceID": 19, "Barcode": "B00037", "Location": "圖書館 2F", "AddedDate": "2024-09-10", "CopyStatus": "在架"}, {"CopyID": 38, "ResourceID": 19, "Barcode": "B00038", "Location": "圖書館 2F", "AddedDate": "2024-11-28", "CopyStatus": "在架"}, {"CopyID": 39, "ResourceID": 20, "Barcode": "B00039", "Location": "圖書館 2F", "AddedDate": "2024-02-23", "CopyStatus": "在架"}, {"CopyID": 40, "ResourceID": 20, "Barcode": "B00040", "Location": "圖書館 2F", "AddedDate": "2024-05-17", "CopyStatus": "在架"}, {"CopyID": 41, "ResourceID": 21, "Barcode": "B00041", "Location": "圖書館 2F", "AddedDate": "2024-06-06", "CopyStatus": "在架"}, {"CopyID": 42, "ResourceID": 21, "Barcode": "B00042", "Location": "圖書館 2F", "AddedDate": "2024-06-25", "CopyStatus": "在架"}, {"CopyID": 43, "ResourceID": 22, "Barcode": "B00043", "Location": "圖書館 2F", "AddedDate": "2024-04-18", "CopyStatus": "在架"}, {"CopyID": 44, "ResourceID": 22, "Barcode": "B00044", "Location": "圖書館 2F", "AddedDate": "2024-09-25", "CopyStatus": "在架"}, {"CopyID": 45, "ResourceID": 23, "Barcode": "B00045", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-09-11", "CopyStatus": "在架"}, {"CopyID": 46, "ResourceID": 23, "Barcode": "B00046", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-11-08", "CopyStatus": "在架"}, {"CopyID": 47, "ResourceID": 24, "Barcode": "B00047", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-10-26", "CopyStatus": "在架"}, {"CopyID": 48, "ResourceID": 24, "Barcode": "B00048", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-04-26", "CopyStatus": "在架"}, {"CopyID": 49, "ResourceID": 25, "Barcode": "B00049", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-04-27", "CopyStatus": "在架"}, {"CopyID": 50, "ResourceID": 25, "Barcode": "B00050", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-07-24", "CopyStatus": "在架"}, {"CopyID": 51, "ResourceID": 26, "Barcode": "B00051", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-04-07", "CopyStatus": "在架"}, {"CopyID": 52, "ResourceID": 26, "Barcode": "B00052", "Location": "圖書館 1F 期刊區", "AddedDate": "2024-09-16", "CopyStatus": "在架"}, {"CopyID": 53, "ResourceID": 27, "Barcode": "B00053", "Location": "服務台", "AddedDate": "2025-06-24", "CopyStatus": "在架"}, {"CopyID": 54, "ResourceID": 27, "Barcode": "B00054", "Location": "服務台", "AddedDate": "2025-01-01", "CopyStatus": "在架"}, {"CopyID": 55, "ResourceID": 27, "Barcode": "B00055", "Location": "服務台", "AddedDate": "2025-05-16", "CopyStatus": "在架"}, {"CopyID": 56, "ResourceID": 28, "Barcode": "B00056", "Location": "服務台", "AddedDate": "2025-05-07", "CopyStatus": "在架"}, {"CopyID": 57, "ResourceID": 28, "Barcode": "B00057", "Location": "服務台", "AddedDate": "2025-12-20", "CopyStatus": "在架"}, {"CopyID": 58, "ResourceID": 28, "Barcode": "B00058", "Location": "服務台", "AddedDate": "2025-06-15", "CopyStatus": "維修"}, {"CopyID": 59, "ResourceID": 29, "Barcode": "B00059", "Location": "服務台", "AddedDate": "2025-12-12", "CopyStatus": "在架"}, {"CopyID": 60, "ResourceID": 29, "Barcode": "B00060", "Location": "服務台", "AddedDate": "2025-06-03", "CopyStatus": "在架"}, {"CopyID": 61, "ResourceID": 29, "Barcode": "B00061", "Location": "服務台", "AddedDate": "2025-04-04", "CopyStatus": "在架"}, {"CopyID": 62, "ResourceID": 30, "Barcode": "B00062", "Location": "服務台", "AddedDate": "2025-04-16", "CopyStatus": "在架"}, {"CopyID": 63, "ResourceID": 30, "Barcode": "B00063", "Location": "服務台", "AddedDate": "2025-04-11", "CopyStatus": "在架"}, {"CopyID": 64, "ResourceID": 30, "Barcode": "B00064", "Location": "服務台", "AddedDate": "2025-04-16", "CopyStatus": "在架"}, {"CopyID": 65, "ResourceID": 31, "Barcode": "B00065", "Location": "服務台", "AddedDate": "2025-10-20", "CopyStatus": "在架"}, {"CopyID": 66, "ResourceID": 31, "Barcode": "B00066", "Location": "服務台", "AddedDate": "2025-01-16", "CopyStatus": "在架"}, {"CopyID": 67, "ResourceID": 31, "Barcode": "B00067", "Location": "服務台", "AddedDate": "2025-11-12", "CopyStatus": "在架"}, {"CopyID": 68, "ResourceID": 32, "Barcode": "B00068", "Location": "圖書館 3F", "AddedDate": "2024-11-03", "CopyStatus": "在架"}, {"CopyID": 69, "ResourceID": 33, "Barcode": "B00069", "Location": "圖書館 3F", "AddedDate": "2024-11-04", "CopyStatus": "在架"}, {"CopyID": 70, "ResourceID": 34, "Barcode": "B00070", "Location": "圖書館 3F", "AddedDate": "2024-07-26", "CopyStatus": "遺失"}, {"CopyID": 71, "ResourceID": 35, "Barcode": "B00071", "Location": "圖書館 3F", "AddedDate": "2024-12-25", "CopyStatus": "在架"}, {"CopyID": 72, "ResourceID": 36, "Barcode": "B00072", "Location": "設備室", "AddedDate": "2024-04-16", "CopyStatus": "在架"}, {"CopyID": 73, "ResourceID": 36, "Barcode": "B00073", "Location": "設備室", "AddedDate": "2024-03-14", "CopyStatus": "在架"}, {"CopyID": 74, "ResourceID": 37, "Barcode": "B00074", "Location": "設備室", "AddedDate": "2024-11-11", "CopyStatus": "在架"}, {"CopyID": 75, "ResourceID": 37, "Barcode": "B00075", "Location": "設備室", "AddedDate": "2024-02-26", "CopyStatus": "在架"}, {"CopyID": 76, "ResourceID": 38, "Barcode": "B00076", "Location": "設備室", "AddedDate": "2024-12-13", "CopyStatus": "在架"}, {"CopyID": 77, "ResourceID": 38, "Barcode": "B00077", "Location": "設備室", "AddedDate": "2024-08-13", "CopyStatus": "在架"}, {"CopyID": 78, "ResourceID": 39, "Barcode": "B00078", "Location": "設備室", "AddedDate": "2024-12-03", "CopyStatus": "在架"}, {"CopyID": 79, "ResourceID": 39, "Barcode": "B00079", "Location": "設備室", "AddedDate": "2024-12-06", "CopyStatus": "在架"}, {"CopyID": 80, "ResourceID": 40, "Barcode": "B00080", "Location": "設備室", "AddedDate": "2024-03-05", "CopyStatus": "在架"}], "Members": [{"MemberID": 1, "FullName": "徐志偉", "MemberType": "學生", "Email": "s41300001@example.com", "Phone": "0912345001", "StudentNo": "41300001", "Department": "心理與教育輔導學系", "IsActive": 1}, {"MemberID": 2, "FullName": "李家豪", "MemberType": "學生", "Email": "s41300002@example.com", "Phone": "0912345002", "StudentNo": "41300002", "Department": "國文學系", "IsActive": 1}, {"MemberID": 3, "FullName": "孫品妤", "MemberType": "學生", "Email": "s41300003@example.com", "Phone": "0912345003", "StudentNo": "41300003", "Department": "教育學系", "IsActive": 1}, {"MemberID": 4, "FullName": "郭宗翰", "MemberType": "學生", "Email": "s41300004@example.com", "Phone": "0912345004", "StudentNo": "41300004", "Department": "教育學系", "IsActive": 1}, {"MemberID": 5, "FullName": "張宜庭", "MemberType": "學生", "Email": "s41300005@example.com", "Phone": "0912345005", "StudentNo": "41300005", "Department": "心理與教育輔導學系", "IsActive": 1}, {"MemberID": 6, "FullName": "張婉如", "MemberType": "學生", "Email": "s41300006@example.com", "Phone": "0912345006", "StudentNo": "41300006", "Department": "國文學系", "IsActive": 1}, {"MemberID": 7, "FullName": "何宜庭", "MemberType": "學生", "Email": "s41300007@example.com", "Phone": "0912345007", "StudentNo": "41300007", "Department": "教育學系", "IsActive": 1}, {"MemberID": 8, "FullName": "劉婉如", "MemberType": "學生", "Email": "s41300008@example.com", "Phone": "0912345008", "StudentNo": "41300008", "Department": "教育學系", "IsActive": 1}, {"MemberID": 9, "FullName": "馬雅婷", "MemberType": "學生", "Email": "s41300009@example.com", "Phone": "0912345009", "StudentNo": "41300009", "Department": "歷史學系", "IsActive": 1}, {"MemberID": 10, "FullName": "李語彤", "MemberType": "學生", "Email": "s41300010@example.com", "Phone": "0912345010", "StudentNo": "41300010", "Department": "英語學系", "IsActive": 1}, {"MemberID": 11, "FullName": "周宜庭", "MemberType": "學生", "Email": "s41300011@example.com", "Phone": "0912345011", "StudentNo": "41300011", "Department": "英語學系", "IsActive": 1}, {"MemberID": 12, "FullName": "何怡君", "MemberType": "學生", "Email": "s41300012@example.com", "Phone": "0912345012", "StudentNo": "41300012", "Department": "資訊教育研究所", "IsActive": 1}, {"MemberID": 13, "FullName": "何佳穎", "MemberType": "學生", "Email": "s41300013@example.com", "Phone": "0912345013", "StudentNo": "41300013", "Department": "國文學系", "IsActive": 1}, {"MemberID": 14, "FullName": "黃思穎", "MemberType": "學生", "Email": "s41300014@example.com", "Phone": "0912345014", "StudentNo": "41300014", "Department": "國文學系", "IsActive": 0}, {"MemberID": 15, "FullName": "何家豪", "MemberType": "學生", "Email": "s41300015@example.com", "Phone": "0912345015", "StudentNo": "41300015", "Department": "教育學系", "IsActive": 1}, {"MemberID": 16, "FullName": "黃欣怡", "MemberType": "學生", "Email": "s41300016@example.com", "Phone": "0912345016", "StudentNo": "41300016", "Department": "心理與教育輔導學系", "IsActive": 1}, {"MemberID": 17, "FullName": "徐柏翰", "MemberType": "學生", "Email": "s41300017@example.com", "Phone": "0912345017", "StudentNo": "41300017", "Department": "地理學系", "IsActive": 1}, {"MemberID": 18, "FullName": "孫詩涵", "MemberType": "學生", "Email": "s41300018@example.com", "Phone": "0912345018", "StudentNo": "41300018", "Department": "歷史學系", "IsActive": 1}, {"MemberID": 19, "FullName": "楊婉如", "MemberType": "學生", "Email": "s41300019@example.com", "Phone": "0912345019", "StudentNo": "41300019", "Department": "國文學系", "IsActive": 1}, {"MemberID": 20, "FullName": "周承恩", "MemberType": "學生", "Email": "s41300020@example.com", "Phone": "0912345020", "StudentNo": "41300020", "Department": "地理學系", "IsActive": 1}, {"MemberID": 21, "FullName": "周彥廷", "MemberType": "學生", "Email": "s41300021@example.com", "Phone": "0912345021", "StudentNo": "41300021", "Department": "國文學系", "IsActive": 1}, {"MemberID": 22, "FullName": "劉承恩", "MemberType": "學生", "Email": "s41300022@example.com", "Phone": "0912345022", "StudentNo": "41300022", "Department": "心理與教育輔導學系", "IsActive": 1}, {"MemberID": 23, "FullName": "楊冠宇", "MemberType": "學生", "Email": "s41300023@example.com", "Phone": "0912345023", "StudentNo": "41300023", "Department": "英語學系", "IsActive": 1}, {"MemberID": 24, "FullName": "林宜庭", "MemberType": "學生", "Email": "s41300024@example.com", "Phone": "0912345024", "StudentNo": "41300024", "Department": "教育學系", "IsActive": 1}, {"MemberID": 25, "FullName": "張語彤", "MemberType": "學生", "Email": "s41300025@example.com", "Phone": "0912345025", "StudentNo": "41300025", "Department": "公民教育與活動領導學系", "IsActive": 1}, {"MemberID": 26, "FullName": "徐思穎", "MemberType": "學生", "Email": "s41300026@example.com", "Phone": "0912345026", "StudentNo": "41300026", "Department": "地理學系", "IsActive": 1}, {"MemberID": 27, "FullName": "胡家豪", "MemberType": "學生", "Email": "s41300027@example.com", "Phone": "0912345027", "StudentNo": "41300027", "Department": "國文學系", "IsActive": 0}, {"MemberID": 28, "FullName": "吳欣怡", "MemberType": "職員", "Email": "s41300028@example.com", "Phone": "0912345028", "StudentNo": "41300028", "Department": "國文學系", "IsActive": 1}, {"MemberID": 29, "FullName": "李詩涵", "MemberType": "教師", "Email": "s41300029@example.com", "Phone": "0912345029", "StudentNo": "41300029", "Department": "地理學系", "IsActive": 1}, {"MemberID": 30, "FullName": "周建志", "MemberType": "教師", "Email": "s41300030@example.com", "Phone": "0912345030", "StudentNo": "41300030", "Department": "公民教育與活動領導學系", "IsActive": 1}], "Loans": [{"LoanID": 1, "MemberID": 25, "RenewCount": 2, "LoanDate": "2026-09-01", "DueDate": "2026-09-29", "ReturnDate": "2026-09-03", "CopyID": 36, "Note": null}, {"LoanID": 2, "MemberID": 8, "RenewCount": 1, "LoanDate": "2026-09-03", "DueDate": "2026-10-01", "ReturnDate": "2026-09-24", "CopyID": 7, "Note": null}, {"LoanID": 3, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-09-03", "DueDate": "2026-09-10", "ReturnDate": "2026-09-03", "CopyID": 47, "Note": null}, {"LoanID": 4, "MemberID": 29, "RenewCount": 0, "LoanDate": "2026-09-03", "DueDate": "2026-09-06", "ReturnDate": "2026-09-03", "CopyID": 64, "Note": null}, {"LoanID": 5, "MemberID": 19, "RenewCount": 0, "LoanDate": "2026-09-04", "DueDate": "2026-09-07", "ReturnDate": "2026-09-07", "CopyID": 57, "Note": null}, {"LoanID": 6, "MemberID": 28, "RenewCount": 1, "LoanDate": "2026-09-05", "DueDate": "2026-10-03", "ReturnDate": "2026-09-29", "CopyID": 18, "Note": null}, {"LoanID": 7, "MemberID": 18, "RenewCount": 1, "LoanDate": "2026-09-06", "DueDate": "2026-10-04", "ReturnDate": "2026-09-28", "CopyID": 20, "Note": null}, {"LoanID": 8, "MemberID": 7, "RenewCount": 0, "LoanDate": "2026-09-06", "DueDate": "2026-10-04", "ReturnDate": "2026-09-26", "CopyID": 39, "Note": null}, {"LoanID": 9, "MemberID": 10, "RenewCount": 0, "LoanDate": "2026-09-06", "DueDate": "2026-09-11", "ReturnDate": "2026-09-08", "CopyID": 80, "Note": null}, {"LoanID": 10, "MemberID": 5, "RenewCount": 2, "LoanDate": "2026-09-08", "DueDate": "2026-09-15", "ReturnDate": "2026-09-13", "CopyID": 46, "Note": null}, {"LoanID": 11, "MemberID": 25, "RenewCount": 2, "LoanDate": "2026-09-10", "DueDate": "2026-10-08", "ReturnDate": "2026-09-14", "CopyID": 28, "Note": null}, {"LoanID": 12, "MemberID": 25, "RenewCount": 0, "LoanDate": "2026-09-10", "DueDate": "2026-10-08", "ReturnDate": "2026-09-17", "CopyID": 35, "Note": null}, {"LoanID": 13, "MemberID": 22, "RenewCount": 0, "LoanDate": "2026-09-10", "DueDate": "2026-09-13", "ReturnDate": "2026-09-10", "CopyID": 57, "Note": null}, {"LoanID": 14, "MemberID": 8, "RenewCount": 2, "LoanDate": "2026-09-11", "DueDate": "2026-09-18", "ReturnDate": "2026-09-14", "CopyID": 51, "Note": null}, {"LoanID": 15, "MemberID": 12, "RenewCount": 0, "LoanDate": "2026-09-11", "DueDate": "2026-09-14", "ReturnDate": "2026-09-14", "CopyID": 56, "Note": null}, {"LoanID": 16, "MemberID": 5, "RenewCount": 1, "LoanDate": "2026-09-12", "DueDate": "2026-10-10", "ReturnDate": "2026-09-14", "CopyID": 1, "Note": null}, {"LoanID": 17, "MemberID": 24, "RenewCount": 0, "LoanDate": "2026-09-12", "DueDate": "2026-10-10", "ReturnDate": "2026-10-07", "CopyID": 44, "Note": null}, {"LoanID": 18, "MemberID": 25, "RenewCount": 1, "LoanDate": "2026-09-12", "DueDate": "2026-09-17", "ReturnDate": "2026-09-12", "CopyID": 73, "Note": null}, {"LoanID": 19, "MemberID": 2, "RenewCount": 0, "LoanDate": "2026-09-14", "DueDate": "2026-10-12", "ReturnDate": "2026-10-15", "CopyID": 32, "Note": "逾期歸還"}, {"LoanID": 20, "MemberID": 10, "RenewCount": 0, "LoanDate": "2026-09-14", "DueDate": "2026-10-12", "ReturnDate": "2026-10-18", "CopyID": 38, "Note": "逾期歸還"}, {"LoanID": 21, "MemberID": 23, "RenewCount": 0, "LoanDate": "2026-09-14", "DueDate": "2026-09-17", "ReturnDate": "2026-09-17", "CopyID": 61, "Note": null}, {"LoanID": 22, "MemberID": 2, "RenewCount": 0, "LoanDate": "2026-09-15", "DueDate": "2026-10-13", "ReturnDate": "2026-09-23", "CopyID": 33, "Note": null}, {"LoanID": 23, "MemberID": 22, "RenewCount": 0, "LoanDate": "2026-09-17", "DueDate": "2026-10-15", "ReturnDate": "2026-09-18", "CopyID": 1, "Note": null}, {"LoanID": 24, "MemberID": 23, "RenewCount": 0, "LoanDate": "2026-09-17", "DueDate": "2026-10-15", "ReturnDate": "2026-10-14", "CopyID": 37, "Note": null}, {"LoanID": 25, "MemberID": 17, "RenewCount": 0, "LoanDate": "2026-09-18", "DueDate": "2026-10-16", "ReturnDate": "2026-10-17", "CopyID": 41, "Note": "逾期歸還"}, {"LoanID": 26, "MemberID": 17, "RenewCount": 0, "LoanDate": "2026-09-18", "DueDate": "2026-09-21", "ReturnDate": "2026-09-20", "CopyID": 61, "Note": null}, {"LoanID": 27, "MemberID": 29, "RenewCount": 0, "LoanDate": "2026-09-18", "DueDate": "2026-09-19", "ReturnDate": "2026-09-18", "CopyID": 68, "Note": null}, {"LoanID": 28, "MemberID": 24, "RenewCount": 0, "LoanDate": "2026-09-20", "DueDate": "2026-09-23", "ReturnDate": "2026-09-23", "CopyID": 54, "Note": null}, {"LoanID": 29, "MemberID": 11, "RenewCount": 0, "LoanDate": "2026-09-23", "DueDate": "2026-10-21", "ReturnDate": "2026-09-25", "CopyID": 13, "Note": null}, {"LoanID": 30, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-09-24", "DueDate": "2026-09-27", "ReturnDate": "2026-10-01", "CopyID": 62, "Note": "逾期歸還"}, {"LoanID": 31, "MemberID": 25, "RenewCount": 1, "LoanDate": "2026-09-27", "DueDate": "2026-10-25", "ReturnDate": null, "CopyID": 2, "Note": null}, {"LoanID": 32, "MemberID": 25, "RenewCount": 1, "LoanDate": "2026-09-27", "DueDate": "2026-10-02", "ReturnDate": "2026-09-27", "CopyID": 75, "Note": null}, {"LoanID": 33, "MemberID": 24, "RenewCount": 2, "LoanDate": "2026-09-28", "DueDate": "2026-10-26", "ReturnDate": "2026-10-07", "CopyID": 14, "Note": null}, {"LoanID": 34, "MemberID": 7, "RenewCount": 0, "LoanDate": "2026-09-28", "DueDate": "2026-10-26", "ReturnDate": "2026-10-08", "CopyID": 42, "Note": null}, {"LoanID": 35, "MemberID": 13, "RenewCount": 1, "LoanDate": "2026-09-28", "DueDate": "2026-10-03", "ReturnDate": "2026-10-05", "CopyID": 72, "Note": "逾期歸還"}, {"LoanID": 36, "MemberID": 5, "RenewCount": 0, "LoanDate": "2026-09-30", "DueDate": "2026-10-05", "ReturnDate": "2026-10-06", "CopyID": 79, "Note": "逾期歸還"}, {"LoanID": 37, "MemberID": 3, "RenewCount": 1, "LoanDate": "2026-10-03", "DueDate": "2026-10-31", "ReturnDate": "2026-10-04", "CopyID": 11, "Note": null}, {"LoanID": 38, "MemberID": 24, "RenewCount": 0, "LoanDate": "2026-10-03", "DueDate": "2026-10-31", "ReturnDate": "2026-10-16", "CopyID": 18, "Note": null}, {"LoanID": 39, "MemberID": 29, "RenewCount": 1, "LoanDate": "2026-10-03", "DueDate": "2026-10-31", "ReturnDate": null, "CopyID": 20, "Note": null}, {"LoanID": 40, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-03", "DueDate": "2026-10-31", "ReturnDate": null, "CopyID": 25, "Note": null}, {"LoanID": 41, "MemberID": 13, "RenewCount": 2, "LoanDate": "2026-10-03", "DueDate": "2026-10-31", "ReturnDate": "2026-10-15", "CopyID": 40, "Note": null}, {"LoanID": 42, "MemberID": 3, "RenewCount": 0, "LoanDate": "2026-10-04", "DueDate": "2026-11-01", "ReturnDate": "2026-11-03", "CopyID": 13, "Note": "逾期歸還"}, {"LoanID": 43, "MemberID": 1, "RenewCount": 1, "LoanDate": "2026-10-04", "DueDate": "2026-10-11", "ReturnDate": "2026-10-07", "CopyID": 50, "Note": null}, {"LoanID": 44, "MemberID": 2, "RenewCount": 0, "LoanDate": "2026-10-05", "DueDate": "2026-11-02", "ReturnDate": null, "CopyID": 17, "Note": null}, {"LoanID": 45, "MemberID": 7, "RenewCount": 0, "LoanDate": "2026-10-05", "DueDate": "2026-11-02", "ReturnDate": "2026-10-15", "CopyID": 34, "Note": null}, {"LoanID": 46, "MemberID": 18, "RenewCount": 0, "LoanDate": "2026-10-05", "DueDate": "2026-10-08", "ReturnDate": "2026-10-05", "CopyID": 56, "Note": null}, {"LoanID": 47, "MemberID": 25, "RenewCount": 0, "LoanDate": "2026-10-06", "DueDate": "2026-11-03", "ReturnDate": null, "CopyID": 15, "Note": null}, {"LoanID": 48, "MemberID": 8, "RenewCount": 0, "LoanDate": "2026-10-06", "DueDate": "2026-10-07", "ReturnDate": "2026-10-07", "CopyID": 69, "Note": null}, {"LoanID": 49, "MemberID": 2, "RenewCount": 0, "LoanDate": "2026-10-07", "DueDate": "2026-10-08", "ReturnDate": "2026-10-08", "CopyID": 68, "Note": null}, {"LoanID": 50, "MemberID": 6, "RenewCount": 0, "LoanDate": "2026-10-08", "DueDate": "2026-11-05", "ReturnDate": "2026-10-29", "CopyID": 28, "Note": null}, {"LoanID": 51, "MemberID": 4, "RenewCount": 0, "LoanDate": "2026-10-08", "DueDate": "2026-10-09", "ReturnDate": "2026-10-08", "CopyID": 71, "Note": null}, {"LoanID": 52, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-10", "DueDate": "2026-11-07", "ReturnDate": "2026-10-15", "CopyID": 5, "Note": null}, {"LoanID": 53, "MemberID": 17, "RenewCount": 0, "LoanDate": "2026-10-10", "DueDate": "2026-10-13", "ReturnDate": "2026-10-15", "CopyID": 55, "Note": "逾期歸還"}, {"LoanID": 54, "MemberID": 5, "RenewCount": 0, "LoanDate": "2026-10-12", "DueDate": "2026-10-19", "ReturnDate": "2026-10-19", "CopyID": 52, "Note": null}, {"LoanID": 55, "MemberID": 18, "RenewCount": 0, "LoanDate": "2026-10-13", "DueDate": "2026-11-10", "ReturnDate": null, "CopyID": 29, "Note": null}, {"LoanID": 56, "MemberID": 25, "RenewCount": 0, "LoanDate": "2026-10-14", "DueDate": "2026-10-17", "ReturnDate": "2026-10-16", "CopyID": 56, "Note": null}, {"LoanID": 57, "MemberID": 16, "RenewCount": 1, "LoanDate": "2026-10-15", "DueDate": "2026-10-22", "ReturnDate": null, "CopyID": 48, "Note": null}, {"LoanID": 58, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-15", "DueDate": "2026-10-18", "ReturnDate": "2026-10-16", "CopyID": 54, "Note": null}, {"LoanID": 59, "MemberID": 12, "RenewCount": 0, "LoanDate": "2026-10-16", "DueDate": "2026-11-13", "ReturnDate": "2026-11-08", "CopyID": 27, "Note": null}, {"LoanID": 60, "MemberID": 9, "RenewCount": 0, "LoanDate": "2026-10-17", "DueDate": "2026-11-14", "ReturnDate": "2026-11-10", "CopyID": 11, "Note": null}, {"LoanID": 61, "MemberID": 11, "RenewCount": 0, "LoanDate": "2026-10-17", "DueDate": "2026-11-14", "ReturnDate": "2026-11-03", "CopyID": 36, "Note": null}, {"LoanID": 62, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-17", "DueDate": "2026-10-20", "ReturnDate": "2026-10-18", "CopyID": 56, "Note": null}, {"LoanID": 63, "MemberID": 20, "RenewCount": 0, "LoanDate": "2026-10-18", "DueDate": "2026-11-15", "ReturnDate": null, "CopyID": 4, "Note": null}, {"LoanID": 64, "MemberID": 17, "RenewCount": 1, "LoanDate": "2026-10-18", "DueDate": "2026-11-15", "ReturnDate": null, "CopyID": 24, "Note": null}, {"LoanID": 65, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-19", "DueDate": "2026-10-26", "ReturnDate": "2026-10-24", "CopyID": 47, "Note": null}, {"LoanID": 66, "MemberID": 18, "RenewCount": 0, "LoanDate": "2026-10-19", "DueDate": "2026-10-24", "ReturnDate": null, "CopyID": 79, "Note": null}, {"LoanID": 67, "MemberID": 21, "RenewCount": 0, "LoanDate": "2026-10-20", "DueDate": "2026-11-17", "ReturnDate": "2026-11-14", "CopyID": 26, "Note": null}, {"LoanID": 68, "MemberID": 7, "RenewCount": 0, "LoanDate": "2026-10-20", "DueDate": "2026-10-23", "ReturnDate": null, "CopyID": 59, "Note": null}, {"LoanID": 69, "MemberID": 24, "RenewCount": 0, "LoanDate": "2026-10-21", "DueDate": "2026-10-28", "ReturnDate": "2026-10-30", "CopyID": 46, "Note": "逾期歸還"}, {"LoanID": 70, "MemberID": 5, "RenewCount": 0, "LoanDate": "2026-10-21", "DueDate": "2026-10-24", "ReturnDate": null, "CopyID": 56, "Note": null}, {"LoanID": 71, "MemberID": 6, "RenewCount": 0, "LoanDate": "2026-10-21", "DueDate": "2026-10-24", "ReturnDate": "2026-10-30", "CopyID": 65, "Note": "逾期歸還"}, {"LoanID": 72, "MemberID": 13, "RenewCount": 0, "LoanDate": "2026-10-23", "DueDate": "2026-10-30", "ReturnDate": "2026-10-26", "CopyID": 52, "Note": null}, {"LoanID": 73, "MemberID": 8, "RenewCount": 0, "LoanDate": "2026-10-25", "DueDate": "2026-10-28", "ReturnDate": "2026-10-30", "CopyID": 61, "Note": "逾期歸還"}, {"LoanID": 74, "MemberID": 11, "RenewCount": 1, "LoanDate": "2026-10-26", "DueDate": "2026-11-23", "ReturnDate": "2026-11-07", "CopyID": 22, "Note": null}, {"LoanID": 75, "MemberID": 12, "RenewCount": 0, "LoanDate": "2026-10-26", "DueDate": "2026-10-29", "ReturnDate": null, "CopyID": 64, "Note": null}, {"LoanID": 76, "MemberID": 15, "RenewCount": 0, "LoanDate": "2026-10-28", "DueDate": "2026-10-31", "ReturnDate": "2026-10-29", "CopyID": 66, "Note": null}, {"LoanID": 77, "MemberID": 7, "RenewCount": 0, "LoanDate": "2026-10-28", "DueDate": "2026-10-29", "ReturnDate": "2026-10-29", "CopyID": 68, "Note": null}, {"LoanID": 78, "MemberID": 5, "RenewCount": 0, "LoanDate": "2026-10-28", "DueDate": "2026-11-02", "ReturnDate": null, "CopyID": 75, "Note": null}, {"LoanID": 79, "MemberID": 3, "RenewCount": 1, "LoanDate": "2026-10-29", "DueDate": "2026-11-26", "ReturnDate": "2026-11-10", "CopyID": 32, "Note": null}, {"LoanID": 80, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-10-29", "DueDate": "2026-11-03", "ReturnDate": null, "CopyID": 72, "Note": null}, {"LoanID": 81, "MemberID": 8, "RenewCount": 0, "LoanDate": "2026-10-31", "DueDate": "2026-11-28", "ReturnDate": "2026-11-17", "CopyID": 34, "Note": null}, {"LoanID": 82, "MemberID": 1, "RenewCount": 0, "LoanDate": "2026-11-02", "DueDate": "2026-11-05", "ReturnDate": "2026-11-03", "CopyID": 67, "Note": null}, {"LoanID": 83, "MemberID": 9, "RenewCount": 1, "LoanDate": "2026-11-04", "DueDate": "2026-11-09", "ReturnDate": null, "CopyID": 80, "Note": null}, {"LoanID": 84, "MemberID": 23, "RenewCount": 2, "LoanDate": "2026-11-07", "DueDate": "2026-12-05", "ReturnDate": "2026-11-11", "CopyID": 12, "Note": null}, {"LoanID": 85, "MemberID": 18, "RenewCount": 0, "LoanDate": "2026-11-09", "DueDate": "2026-11-12", "ReturnDate": "2026-11-12", "CopyID": 67, "Note": null}, {"LoanID": 86, "MemberID": 29, "RenewCount": 0, "LoanDate": "2026-11-10", "DueDate": "2026-12-08", "ReturnDate": null, "CopyID": 22, "Note": null}, {"LoanID": 87, "MemberID": 13, "RenewCount": 0, "LoanDate": "2026-11-10", "DueDate": "2026-11-17", "ReturnDate": "2026-11-10", "CopyID": 46, "Note": null}, {"LoanID": 88, "MemberID": 8, "RenewCount": 0, "LoanDate": "2026-11-10", "DueDate": "2026-11-11", "ReturnDate": "2026-11-11", "CopyID": 68, "Note": null}, {"LoanID": 89, "MemberID": 11, "RenewCount": 1, "LoanDate": "2026-11-13", "DueDate": "2026-12-11", "ReturnDate": null, "CopyID": 10, "Note": null}, {"LoanID": 90, "MemberID": 3, "RenewCount": 0, "LoanDate": "2026-11-14", "DueDate": "2026-12-12", "ReturnDate": null, "CopyID": 33, "Note": null}, {"LoanID": 91, "MemberID": 19, "RenewCount": 0, "LoanDate": "2026-11-14", "DueDate": "2026-11-15", "ReturnDate": null, "CopyID": 68, "Note": null}, {"LoanID": 92, "MemberID": 26, "RenewCount": 0, "LoanDate": "2026-11-19", "DueDate": "2026-12-17", "ReturnDate": null, "CopyID": 41, "Note": null}, {"LoanID": 93, "MemberID": 9, "RenewCount": 0, "LoanDate": "2026-11-19", "DueDate": "2026-11-26", "ReturnDate": null, "CopyID": 49, "Note": null}, {"LoanID": 94, "MemberID": 11, "RenewCount": 0, "LoanDate": "2026-11-19", "DueDate": "2026-11-22", "ReturnDate": null, "CopyID": 53, "Note": null}, {"LoanID": 95, "MemberID": 26, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-12-18", "ReturnDate": null, "CopyID": 38, "Note": null}, {"LoanID": 96, "MemberID": 15, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-11-23", "ReturnDate": null, "CopyID": 61, "Note": null}, {"LoanID": 97, "MemberID": 25, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-11-23", "ReturnDate": null, "CopyID": 63, "Note": null}, {"LoanID": 98, "MemberID": 18, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-11-21", "ReturnDate": null, "CopyID": 69, "Note": null}, {"LoanID": 99, "MemberID": 28, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-11-21", "ReturnDate": null, "CopyID": 71, "Note": null}, {"LoanID": 100, "MemberID": 8, "RenewCount": 0, "LoanDate": "2026-11-20", "DueDate": "2026-11-25", "ReturnDate": null, "CopyID": 76, "Note": null}, {"LoanID": 101, "MemberID": 25, "RenewCount": 0, "LoanDate": "2026-12-03", "DueDate": "2026-12-31", "ReturnDate": "2026-12-03", "CopyID": 3, "Note": null}], "Reservations": [{"ReservationID": 1, "MemberID": 15, "ResourceID": 22, "ReserveDate": "2026-10-02", "ReserveStatus": "等待中"}, {"ReservationID": 2, "MemberID": 30, "ResourceID": 17, "ReserveDate": "2026-10-03", "ReserveStatus": "已通知"}, {"ReservationID": 3, "MemberID": 26, "ResourceID": 10, "ReserveDate": "2026-10-04", "ReserveStatus": "已通知"}, {"ReservationID": 4, "MemberID": 7, "ResourceID": 16, "ReserveDate": "2026-10-07", "ReserveStatus": "已取消"}, {"ReservationID": 5, "MemberID": 10, "ResourceID": 7, "ReserveDate": "2026-10-08", "ReserveStatus": "已完成"}, {"ReservationID": 6, "MemberID": 16, "ResourceID": 8, "ReserveDate": "2026-10-09", "ReserveStatus": "等待中"}, {"ReservationID": 7, "MemberID": 6, "ResourceID": 8, "ReserveDate": "2026-10-16", "ReserveStatus": "已完成"}, {"ReservationID": 8, "MemberID": 21, "ResourceID": 16, "ReserveDate": "2026-10-20", "ReserveStatus": "已取消"}, {"ReservationID": 9, "MemberID": 28, "ResourceID": 10, "ReserveDate": "2026-10-24", "ReserveStatus": "等待中"}, {"ReservationID": 10, "MemberID": 2, "ResourceID": 7, "ReserveDate": "2026-11-01", "ReserveStatus": "已取消"}, {"ReservationID": 11, "MemberID": 25, "ResourceID": 4, "ReserveDate": "2026-11-03", "ReserveStatus": "等待中"}, {"ReservationID": 12, "MemberID": 2, "ResourceID": 2, "ReserveDate": "2026-11-06", "ReserveStatus": "等待中"}, {"ReservationID": 13, "MemberID": 13, "ResourceID": 15, "ReserveDate": "2026-11-11", "ReserveStatus": "等待中"}, {"ReservationID": 14, "MemberID": 21, "ResourceID": 5, "ReserveDate": "2026-11-13", "ReserveStatus": "已通知"}, {"ReservationID": 15, "MemberID": 21, "ResourceID": 5, "ReserveDate": "2026-11-14", "ReserveStatus": "已完成"}]}, "sql": {"search_resources": "-- 館藏查詢：名稱或作者關鍵字、類別區間（不限類別時傳 0 ~ 999999）\nSELECT r.ResourceID, r.Title, r.Author, r.Publisher, r.ISBN, k.CategoryName,\n       (SELECT COUNT(*) FROM Copies AS x WHERE x.ResourceID = r.ResourceID) AS TotalCopies,\n       (SELECT COUNT(*) FROM Copies AS x\n         WHERE x.ResourceID = r.ResourceID AND x.CopyStatus = '在架'\n           AND NOT EXISTS (SELECT y.LoanID FROM Loans AS y\n                           WHERE y.CopyID = x.CopyID AND y.ReturnDate IS NULL)) AS AvailCopies\nFROM Resources AS r INNER JOIN Categories AS k ON r.CategoryID = k.CategoryID\nWHERE (r.Title LIKE ? OR r.Author LIKE ?)\n  AND r.CategoryID BETWEEN ? AND ?\nORDER BY r.ResourceID\n", "loan_detail": "-- 單筆借閱與其類別可借天數（續借用）\nSELECT l.LoanID, l.DueDate, l.ReturnDate, l.RenewCount, k.LoanDays\nFROM ((Loans AS l\n       INNER JOIN Copies AS c ON l.CopyID = c.CopyID)\n       INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID)\n       INNER JOIN Categories AS k ON r.CategoryID = k.CategoryID\nWHERE l.LoanID = ?\n", "return_loan": "-- 歸還：填入歸還日期\nUPDATE Loans SET ReturnDate = ?\nWHERE LoanID = ? AND ReturnDate IS NULL\n", "reservations": "-- 預約紀錄\nSELECT v.ReservationID, m.FullName, r.Title, v.ReserveDate, v.ReserveStatus\nFROM (Reservations AS v\n      INNER JOIN Members AS m ON v.MemberID = m.MemberID)\n      INNER JOIN Resources AS r ON v.ResourceID = r.ResourceID\nORDER BY v.ReserveDate DESC, v.ReservationID DESC\n", "check_member": "-- 借出前檢查：讀者是否有效\nSELECT FullName, IsActive FROM Members WHERE MemberID = ?\n", "member_loans": "-- 個人借閱紀錄\nSELECT l.LoanID, r.Title, c.Barcode, l.LoanDate, l.DueDate, l.ReturnDate, l.RenewCount\nFROM (Loans AS l\n      INNER JOIN Copies AS c ON l.CopyID = c.CopyID)\n      INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID\nWHERE l.MemberID = ?\nORDER BY l.LoanDate DESC, l.LoanID DESC\n", "create_loan": "-- 新增借閱紀錄\nINSERT INTO Loans (MemberID, CopyID, RenewCount, LoanDate, DueDate)\nVALUES (?, ?, 0, ?, ?)\n", "resource_copies": "-- 某資源的所有副本與目前借閱狀況\nSELECT c.CopyID, c.Barcode, c.Location, c.CopyStatus,\n       (SELECT l.DueDate FROM Loans AS l\n         WHERE l.CopyID = c.CopyID AND l.ReturnDate IS NULL) AS DueDate\nFROM Copies AS c\nWHERE c.ResourceID = ?\nORDER BY c.CopyID\n", "check_copy": "-- 借出前檢查：副本狀態、可借天數、是否已被借出\nSELECT c.CopyStatus, k.LoanDays, r.Title,\n       (SELECT COUNT(*) FROM Loans AS l\n         WHERE l.CopyID = c.CopyID AND l.ReturnDate IS NULL) AS OpenLoans\nFROM (Copies AS c\n      INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID)\n      INNER JOIN Categories AS k ON r.CategoryID = k.CategoryID\nWHERE c.CopyID = ?\n", "members": "-- 讀者清單\nSELECT MemberID, FullName, MemberType, Department, Email, Phone, IsActive\nFROM Members\nORDER BY MemberID\n", "open_loans": "-- 尚未歸還的借閱\nSELECT l.LoanID, m.MemberID, m.FullName, r.Title, c.Barcode,\n       l.LoanDate, l.DueDate, l.RenewCount\nFROM ((Loans AS l\n       INNER JOIN Members AS m ON l.MemberID = m.MemberID)\n       INNER JOIN Copies AS c ON l.CopyID = c.CopyID)\n       INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID\nWHERE l.ReturnDate IS NULL\nORDER BY l.DueDate, l.LoanID\n", "overdue_loans": "-- 逾期未還：尚未歸還且應還日早於今天\nSELECT l.LoanID, m.FullName, m.Phone, m.Email, r.Title, c.Barcode, l.DueDate\nFROM ((Loans AS l\n       INNER JOIN Members AS m ON l.MemberID = m.MemberID)\n       INNER JOIN Copies AS c ON l.CopyID = c.CopyID)\n       INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID\nWHERE l.ReturnDate IS NULL AND l.DueDate < ?\nORDER BY l.DueDate\n", "member_type_stats": "-- 各身分別借閱次數\nSELECT m.MemberType, COUNT(l.LoanID) AS LoanCount\nFROM Members AS m INNER JOIN Loans AS l ON m.MemberID = l.MemberID\nGROUP BY m.MemberType\nORDER BY COUNT(l.LoanID) DESC\n", "summary": "-- 總覽數字\nSELECT (SELECT COUNT(*) FROM Resources) AS Resources,\n       (SELECT COUNT(*) FROM Copies) AS Copies,\n       (SELECT COUNT(*) FROM Members WHERE IsActive <> 0) AS ActiveMembers,\n       (SELECT COUNT(*) FROM Loans WHERE ReturnDate IS NULL) AS OpenLoans,\n       (SELECT COUNT(*) FROM Loans WHERE ReturnDate IS NULL AND DueDate < ?) AS Overdue,\n       (SELECT COUNT(*) FROM Reservations WHERE ReserveStatus = '等待中') AS Waiting\nFROM Categories\nWHERE CategoryID = (SELECT MIN(CategoryID) FROM Categories)\n", "available_copies": "-- 可借閱的副本：狀態為「在架」且沒有未歸還的借閱\nSELECT c.CopyID, c.Barcode, r.Title, k.CategoryName, c.Location, k.LoanDays\nFROM (Copies AS c\n      INNER JOIN Resources AS r ON c.ResourceID = r.ResourceID)\n      INNER JOIN Categories AS k ON r.CategoryID = k.CategoryID\nWHERE c.CopyStatus = '在架'\n  AND NOT EXISTS (SELECT l.LoanID FROM Loans AS l\n                  WHERE l.CopyID = c.CopyID AND l.ReturnDate IS NULL)\nORDER BY c.CopyID\n", "category_stats": "-- 各類別借閱次數\nSELECT k.CategoryID, k.CategoryName, COUNT(l.LoanID) AS LoanCount\nFROM ((Categories AS k\n       INNER JOIN Resources AS r ON k.CategoryID = r.CategoryID)\n       INNER JOIN Copies AS c ON r.ResourceID = c.ResourceID)\n       INNER JOIN Loans AS l ON c.CopyID = l.CopyID\nGROUP BY k.CategoryID, k.CategoryName\nORDER BY COUNT(l.LoanID) DESC\n", "categories": "-- 資源類別與可借天數\nSELECT CategoryID, CategoryName, LoanDays, Description\nFROM Categories\nORDER BY CategoryID\n", "renew_loan": "-- 續借：續借次數加一、延後應還日（最多 2 次）\nUPDATE Loans SET RenewCount = RenewCount + 1, DueDate = ?\nWHERE LoanID = ? AND ReturnDate IS NULL AND RenewCount < 2\n", "top_resources": "-- 熱門資源：依借閱次數排序\nSELECT r.ResourceID, r.Title, k.CategoryName, COUNT(l.LoanID) AS LoanCount\nFROM ((Resources AS r\n       INNER JOIN Copies AS c ON r.ResourceID = c.ResourceID)\n       INNER JOIN Loans AS l ON c.CopyID = l.CopyID)\n       INNER JOIN Categories AS k ON r.CategoryID = k.CategoryID\nGROUP BY r.ResourceID, r.Title, k.CategoryName\nORDER BY COUNT(l.LoanID) DESC, r.ResourceID\n"}};
+const DB = JSON.parse(JSON.stringify(SNAP.data));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const TODAY=iso(new Date());
+const plus=(s,n)=>{const [y,m,d]=s.split('-').map(Number);const x=new Date(y,m-1,d+n);return iso(x)};
+const diff=(a,b)=>{const p=s=>{const [y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};return Math.round((p(a)-p(b))/864e5)};
+const byId=(t,k,v)=>DB[t].find(r=>r[k]===v);
+const openLoanOf=cid=>DB.Loans.find(l=>l.CopyID===cid&&!l.ReturnDate);
+const res=id=>byId('Resources','ResourceID',id), cat=id=>byId('Categories','CategoryID',id), copy=id=>byId('Copies','CopyID',id), mem=id=>byId('Members','MemberID',id);
+const avail=c=>c.CopyStatus==='在架'&&!openLoanOf(c.CopyID);
+class ApiErr extends Error{}
+const fail=m=>{throw new ApiErr(m)};
+function loanRow(l){const c=copy(l.CopyID),r=res(c.ResourceID),m=mem(l.MemberID);return{...l,FullName:m.FullName,Phone:m.Phone,Email:m.Email,Title:r.Title,Barcode:c.Barcode}}
+function countBy(keyFn){const o={};DB.Loans.forEach(l=>{const k=keyFn(l);o[k]=(o[k]||0)+1});return o}
+const routes=[
+ [/^\/api\/health$/,()=>({ok:true})],
+ [/^\/api\/summary$/,()=>({Resources:DB.Resources.length,Copies:DB.Copies.length,ActiveMembers:DB.Members.filter(m=>m.IsActive).length,
+   OpenLoans:DB.Loans.filter(l=>!l.ReturnDate).length,Overdue:DB.Loans.filter(l=>!l.ReturnDate&&l.DueDate<TODAY).length,
+   Waiting:DB.Reservations.filter(v=>v.ReserveStatus==='等待中').length,Today:TODAY})],
+ [/^\/api\/categories$/,()=>DB.Categories],
+ [/^\/api\/resources$/,(m,q)=>{const kw=(q.get('q')||'').trim(),c=+(q.get('cat')||0);
+   return DB.Resources.filter(r=>(!kw||r.Title.includes(kw)||(r.Author||'').includes(kw))&&(!c||r.CategoryID===c)).map(r=>{const cs=DB.Copies.filter(x=>x.ResourceID===r.ResourceID);
+   return{...r,CategoryName:cat(r.CategoryID).CategoryName,TotalCopies:cs.length,AvailCopies:cs.filter(avail).length}})}],
+ [/^\/api\/resources\/(\d+)\/copies$/,m=>DB.Copies.filter(c=>c.ResourceID===+m[1]).map(c=>({...c,DueDate:(openLoanOf(c.CopyID)||{}).DueDate||null}))],
+ [/^\/api\/members$/,()=>DB.Members.map(m=>({...m,IsActive:!!m.IsActive}))],
+ [/^\/api\/copies\/available$/,()=>DB.Copies.filter(avail).map(c=>{const r=res(c.ResourceID),k=cat(r.CategoryID);return{...c,Title:r.Title,CategoryName:k.CategoryName,LoanDays:k.LoanDays}})],
+ [/^\/api\/loans$/,(m,q,body)=>{const mm=mem(body.member_id);if(!mm)fail('找不到這位讀者。');if(!mm.IsActive)fail('這位讀者目前為停用狀態，不能借閱。');
+   const c=copy(body.copy_id);if(!c)fail('找不到這個副本。');if(c.CopyStatus!=='在架')fail(`這個副本目前為「${c.CopyStatus}」，不能借出。`);
+   if(openLoanOf(c.CopyID))fail('這個副本已被借出，尚未歸還。');const r=res(c.ResourceID),k=cat(r.CategoryID);
+   const due=plus(TODAY,k.LoanDays);DB.Loans.push({LoanID:Math.max(...DB.Loans.map(l=>l.LoanID))+1,MemberID:mm.MemberID,CopyID:c.CopyID,RenewCount:0,LoanDate:TODAY,DueDate:due,ReturnDate:null,Note:null});
+   return{ok:true,title:r.Title,member:mm.FullName,loan_date:TODAY,due_date:due}}],
+ [/^\/api\/loans\/open$/,()=>DB.Loans.filter(l=>!l.ReturnDate).map(loanRow).map(r=>({...r,Overdue:r.DueDate<TODAY})).sort((a,b)=>a.DueDate.localeCompare(b.DueDate)||a.LoanID-b.LoanID)],
+ [/^\/api\/loans\/(\d+)\/return$/,m=>{const l=DB.Loans.find(x=>x.LoanID===+m[1]&&!x.ReturnDate);if(!l)fail('找不到這筆未歸還的借閱。');l.ReturnDate=TODAY;return{ok:true,return_date:TODAY}}],
+ [/^\/api\/loans\/(\d+)\/renew$/,m=>{const l=DB.Loans.find(x=>x.LoanID===+m[1]);if(!l)fail('找不到這筆借閱。');if(l.ReturnDate)fail('這筆借閱已歸還。');
+   if(l.RenewCount>=2)fail('每筆借閱最多續借 2 次。');if(l.DueDate<TODAY)fail('這筆借閱已逾期，請先歸還，不能續借。');
+   const k=cat(res(copy(l.CopyID).ResourceID).CategoryID),old=l.DueDate;l.DueDate=plus(old,k.LoanDays);l.RenewCount++;return{ok:true,old_due:old,new_due:l.DueDate}}],
+ [/^\/api\/loans\/overdue$/,()=>DB.Loans.filter(l=>!l.ReturnDate&&l.DueDate<TODAY).map(loanRow).sort((a,b)=>a.DueDate.localeCompare(b.DueDate)).map(r=>({...r,DaysOverdue:diff(TODAY,r.DueDate)}))],
+ [/^\/api\/members\/(\d+)\/loans$/,m=>DB.Loans.filter(l=>l.MemberID===+m[1]).map(loanRow).sort((a,b)=>b.LoanDate.localeCompare(a.LoanDate)||b.LoanID-a.LoanID)
+   .map(r=>({...r,Status:r.ReturnDate?'已歸還':(r.DueDate<TODAY?'逾期未還':'借閱中')}))],
+ [/^\/api\/stats$/,()=>{const rc=countBy(l=>copy(l.CopyID).ResourceID),cc=countBy(l=>res(copy(l.CopyID).ResourceID).CategoryID),mc=countBy(l=>mem(l.MemberID).MemberType);
+   return{top:Object.entries(rc).map(([id,n])=>({ResourceID:+id,Title:res(+id).Title,LoanCount:n})).sort((a,b)=>b.LoanCount-a.LoanCount||a.ResourceID-b.ResourceID).slice(0,10),
+     categories:Object.entries(cc).map(([id,n])=>({CategoryName:cat(+id).CategoryName,LoanCount:n})).sort((a,b)=>b.LoanCount-a.LoanCount),
+     member_types:Object.entries(mc).map(([t,n])=>({MemberType:t,LoanCount:n})).sort((a,b)=>b.LoanCount-a.LoanCount)}}],
+ [/^\/api\/reservations$/,()=>DB.Reservations.map(v=>({...v,FullName:mem(v.MemberID).FullName,Title:res(v.ResourceID).Title})).sort((a,b)=>b.ReserveDate.localeCompare(a.ReserveDate)||b.ReservationID-a.ReservationID)],
+ [/^\/api\/sql\/([a-z_]+)$/,m=>{const s=SNAP.sql[m[1]];if(!s)fail('not found');return{name:m[1]+'.sql',sql:s}}],
+];
+async function api(url,opt){
+  const u=new URL(url,'http://x');const body=opt&&opt.body?JSON.parse(opt.body):null;
+  for(const [re,fn] of routes){const m=u.pathname.match(re);if(m){try{return JSON.parse(JSON.stringify(fn(m,u.searchParams,body)))}catch(e){throw new Error(e.message)}}}
+  throw new Error('HTTP 404');
+}
+
+function toast(msg,type=''){const d=document.createElement('div');d.className=type;d.textContent=msg;$('#toast').appendChild(d);setTimeout(()=>d.remove(),3800)}
+function closeModal(){$('#modal').classList.remove('show')}
+function modal(title,html,buttons=[]){
+  $('#mTitle').textContent=title;$('#mBody').innerHTML=html;const f=$('#mFoot');f.innerHTML='';
+  buttons.forEach(b=>{const e=document.createElement('button');e.className='btn '+(b.cls||'');e.textContent=b.text;e.onclick=b.onClick;f.appendChild(e)});
+  $('#modal').classList.add('show');
+}
+function confirmBox(title,html,okText,cls='orange'){
+  return new Promise(res=>modal(title,html,[{text:'取消',cls:'ghost',onClick:()=>{closeModal();res(false)}},{text:okText,cls,onClick:()=>{closeModal();res(true)}}]));
+}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+function err(e){toast(e.message||String(e),'err')}
+
+// ---------- 幾何插畫（依類別） ----------
+const PAL=['#1f3550','#c8643c','#3f7f7a','#e0b04a','#8a5a44'];
+function art(cat,seed=0){
+  const s=seed%5, a=PAL[s], b=PAL[(s+1)%5], c=PAL[(s+3)%5];
+  const bg='#efe6d8';
+  const k={
+   '圖書':`<rect x="52" y="34" width="22" height="64" rx="3" fill="${a}"/><rect x="78" y="40" width="16" height="58" rx="3" fill="${b}"/><rect x="98" y="30" width="20" height="68" rx="3" fill="${c}"/><rect x="124" y="44" width="16" height="56" rx="3" fill="${a}" transform="rotate(12 132 72)"/><rect x="40" y="98" width="120" height="6" rx="3" fill="#cdbfa8"/>`,
+   '期刊雜誌':`<rect x="58" y="28" width="56" height="72" rx="4" fill="#fffdf9" stroke="${a}" stroke-width="3"/><rect x="66" y="38" width="40" height="22" rx="2" fill="${b}"/><rect x="66" y="66" width="40" height="4" fill="${a}"/><rect x="66" y="74" width="30" height="4" fill="${a}"/><rect x="66" y="82" width="36" height="4" fill="${a}"/><rect x="96" y="40" width="56" height="64" rx="4" fill="${c}" opacity=".9"/>`,
+   '平板與筆電':`<rect x="46" y="34" width="108" height="62" rx="6" fill="${a}"/><rect x="54" y="42" width="92" height="46" rx="3" fill="#fffdf9"/><circle cx="84" cy="64" r="12" fill="${b}"/><polygon points="102,76 118,52 134,76" fill="${c}"/><rect x="36" y="96" width="128" height="8" rx="4" fill="#cdbfa8"/>`,
+   '研討室':`<rect x="40" y="70" width="120" height="10" rx="4" fill="${a}"/><rect x="52" y="80" width="6" height="22" fill="${a}"/><rect x="142" y="80" width="6" height="22" fill="${a}"/><rect x="60" y="30" width="80" height="34" rx="3" fill="#fffdf9" stroke="${a}" stroke-width="3"/><polyline points="68,56 84,46 98,52 118,38 132,42" fill="none" stroke="${b}" stroke-width="4" stroke-linecap="round"/><circle cx="48" cy="58" r="8" fill="${c}"/><circle cx="152" cy="58" r="8" fill="${b}"/>`,
+   '教學器材':`<rect x="58" y="52" width="70" height="38" rx="8" fill="${a}"/><circle cx="114" cy="71" r="12" fill="#fffdf9"/><circle cx="114" cy="71" r="6" fill="${b}"/><polygon points="126,62 168,44 168,98 126,80" fill="${c}" opacity=".55"/><rect x="72" y="90" width="8" height="14" fill="${a}"/><rect x="106" y="90" width="8" height="14" fill="${a}"/>`
+  }[cat]||`<rect x="70" y="40" width="40" height="40" fill="${a}"/><circle cx="125" cy="70" r="20" fill="${b}"/>`;
+  return `<svg class="th" viewBox="0 0 200 112" preserveAspectRatio="xMidYMid slice"><rect width="200" height="112" fill="${bg}"/>${k}</svg>`;
+}
+function heroArt(){
+  return `<svg viewBox="0 0 400 250" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"><rect width="400" height="250" fill="#efe6d8"/>
+  <circle cx="320" cy="60" r="34" fill="#e0b04a"/><rect x="0" y="196" width="400" height="54" fill="#e3d7c3"/>
+  <rect x="40" y="70" width="150" height="126" rx="6" fill="#1f3550"/><rect x="52" y="82" width="126" height="10" fill="#2b4768"/>
+  ${[0,1,2,3,4,5].map(i=>`<rect x="${56+i*20}" y="${100+(i%2)*6}" width="14" height="${40-(i%2)*6}" rx="2" fill="${PAL[(i+1)%5]}"/>`).join('')}
+  ${[0,1,2,3,4,5].map(i=>`<rect x="${56+i*20}" y="${150+(i%3)*4}" width="14" height="${36-(i%3)*4}" rx="2" fill="${PAL[(i+3)%5]}"/>`).join('')}
+  <rect x="215" y="120" width="140" height="76" rx="8" fill="#c8643c"/><rect x="226" y="130" width="118" height="54" rx="4" fill="#fffdf9"/>
+  <polyline points="236,170 260,150 280,160 305,138 330,146" fill="none" stroke="#1f3550" stroke-width="5" stroke-linecap="round"/>
+  <rect x="200" y="196" width="170" height="10" rx="5" fill="#cdbfa8"/></svg>`;
+}
+$('#heroArt').innerHTML=heroArt();
+
+// ---------- SQL 檢視 ----------
+function hl(sql){
+  return esc(sql).split('\n').map(line=>{
+    if(line.trim().startsWith('--')) return '<span class="cm">'+line+'</span>';
+    return line.replace(/(&#39;[^&]*?&#39;)/g,'<span class="st">$1</span>')
+      .replace(/\b(SELECT|FROM|WHERE|AND|OR|NOT|EXISTS|INNER|LEFT|JOIN|ON|AS|ORDER|BY|GROUP|COUNT|MIN|IS|NULL|INSERT|INTO|VALUES|UPDATE|SET|DESC|LIKE|BETWEEN)\b/g,'<span class="kw">$1</span>')
+      .replace(/\?/g,'<span class="pm">?</span>');
+  }).join('\n');
+}
+$$('.sqlbtn').forEach(b=>b.onclick=async()=>{
+  const names=b.dataset.sql.split(',');let html='<p class="muted" style="margin-top:0">此畫面在正式版後端使用的 SQL（存放於 sql 資料夾，<b style="color:#c8643c">?</b> 為參數，由後端代入）：</p>';
+  for(const n of names){try{const j=await api('/api/sql/'+n);html+=`<div class="sqlname">${esc(j.name)}</div><pre class="sql">${hl(j.sql)}</pre>`}catch(e){}}
+  modal('SQL 查詢',html,[{text:'關閉',cls:'ghost',onClick:closeModal}]);
+});
+
+// ---------- 導覽 ----------
+const loaders={home:loadHome,search:loadSearch,loan:loadLoan,return:loadReturn,overdue:loadOverdue,member:loadMember,stats:loadStats,resv:loadResv};
+function go(p){
+  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+  $$('.page').forEach(s=>s.classList.toggle('on',s.id==='p-'+p));
+  window.scrollTo({top:0});
+  loaders[p]().catch(err);
+}
+$$('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
+function table(h,rows){return `<div class="tbl" style="max-height:none"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+const catIdx={};
+function resCard(r){
+  const i=catIdx[r.CategoryName]??0;
+  const st=r.AvailCopies>0?`<span class="pill ok">可借 ${r.AvailCopies}</span>`:'<span class="pill bad">目前無可借</span>';
+  return `<div class="rc" data-id="${r.ResourceID}" data-t="${esc(r.Title)}">${art(r.CategoryName,i+r.ResourceID)}<div class="bd"><div class="cat">${esc(r.CategoryName)}</div><div class="t">${esc(r.Title)}</div><div class="a">${esc(r.Author||r.Publisher||'')}</div><div class="ft"><span class="muted">館藏 ${r.TotalCopies}</span>${st}</div></div></div>`;
+}
+
+// ---------- 首頁 ----------
+async function loadHome(){
+  const s=await api('/api/summary');
+  $('#today').textContent='今天 '+fmt(s.Today);
+  $('#navOver').textContent=s.Overdue;
+  const k=[['館藏資源',s.Resources,''],['副本總數',s.Copies,''],['有效讀者',s.ActiveMembers,''],['借閱中',s.OpenLoans,'dark'],['逾期未還',s.Overdue,'warn'],['預約等待中',s.Waiting,'']];
+  $('#kpis').innerHTML=k.map(([l,v,c])=>`<div class="kpi ${c}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  const [st,res]=await Promise.all([api('/api/stats'),api('/api/resources?q=&cat=0')]);
+  const byId={};res.forEach(r=>byId[r.ResourceID]=r);
+  $('#hotCards').innerHTML=st.top.slice(0,5).map(t=>byId[t.ResourceID]).filter(Boolean).map(resCard).join('');
+  bindCards('#hotCards');
+  const open=await api('/api/loans/open');
+  const t=new Date(s.Today), lim=new Date(t.getTime()+7*864e5).toISOString().slice(0,10);
+  const soon=open.filter(r=>!r.Overdue&&r.DueDate<=lim);
+  $('#dueSoon').innerHTML=soon.length?table(['讀者','名稱','應還日'],soon.slice(0,6).map(r=>[esc(r.FullName),esc(r.Title),fmt(r.DueDate)])):'<div class="empty">7 天內沒有到期的借閱</div>';
+  const over=await api('/api/loans/overdue');
+  $('#overTop').innerHTML=over.length?table(['讀者','名稱','逾期'],over.slice(0,6).map(r=>[esc(r.FullName),esc(r.Title),`<span class="pill bad">${r.DaysOverdue} 天</span>`])):'<div class="empty">目前沒有逾期</div>';
+}
+$('#heroGo').onclick=()=>{$('#q').value=$('#heroQ').value;go('search')};
+$('#heroQ').addEventListener('keydown',e=>{if(e.key==='Enter')$('#heroGo').click()});
+
+// ---------- 館藏 ----------
+let cats=[],curCat=0;
+async function loadSearch(){
+  if(!cats.length){cats=await api('/api/categories');cats.forEach((c,i)=>catIdx[c.CategoryName]=i)}
+  $('#catChips').innerHTML=[{CategoryID:0,CategoryName:'全部類別'},...cats].map(c=>`<button class="chip ${c.CategoryID===curCat?'on':''}" data-c="${c.CategoryID}">${esc(c.CategoryName)}${c.LoanDays?` · 可借 ${c.LoanDays} 天`:''}</button>`).join('');
+  $$('#catChips .chip').forEach(b=>b.onclick=()=>{curCat=+b.dataset.c;loadSearch().catch(err)});
+  await doSearch();
+}
+async function doSearch(){
+  const rows=await api(`/api/resources?q=${encodeURIComponent($('#q').value)}&cat=${curCat}`);
+  $('#resCards').innerHTML=rows.length?rows.map(resCard).join(''):'<div class="empty" style="grid-column:1/-1">查無符合條件的館藏</div>';
+  bindCards('#resCards');
+}
+function bindCards(sel){$$(sel+' .rc').forEach(c=>c.onclick=()=>showCopies(c.dataset.id,c.dataset.t).catch(err))}
+async function showCopies(id,title){
+  const rows=await api(`/api/resources/${id}/copies`);
+  const st=r=>r.DueDate?`<span class="pill mid">借出中・應還 ${fmt(r.DueDate)}</span>`:(r.CopyStatus==='在架'?'<span class="pill ok">在架可借</span>':`<span class="pill gray">${esc(r.CopyStatus)}</span>`);
+  modal(`《${title}》的副本`,table(['副本','條碼','位置','狀態'],rows.map(r=>[r.CopyID,esc(r.Barcode),esc(r.Location),st(r)])),[{text:'關閉',cls:'ghost',onClick:closeModal}]);
+}
+$('#btnSearch').onclick=()=>doSearch().catch(err);
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch().catch(err)});
+
+// ---------- 借閱 ----------
+let mems=[],copies=[],selMem=null,selCopy=null;
+async function loadLoan(){
+  mems=(await api('/api/members')).filter(m=>m.IsActive);
+  copies=await api('/api/copies/available');
+  selCopy=null; renderMem(); renderCopy(); preview();
+}
+function renderMem(){
+  const q=$('#memQ').value.trim();
+  const rows=mems.filter(m=>!q||m.FullName.includes(q)||String(m.MemberID)===q||(m.Department||'').includes(q));
+  $('#memList').innerHTML=rows.map(m=>`<div class="opt ${selMem&&selMem.MemberID===m.MemberID?'sel':''}" data-id="${m.MemberID}"><span><b>${esc(m.FullName)}</b> <small>#${m.MemberID}</small></span><small>${esc(m.MemberType)}${m.Department?'・'+esc(m.Department):''}</small></div>`).join('')||'<div class="empty">找不到讀者</div>';
+  $$('#memList .opt').forEach(o=>o.onclick=()=>{selMem=mems.find(m=>m.MemberID==o.dataset.id);renderMem();preview()});
+}
+function renderCopy(){
+  const q=$('#copyQ').value.trim().toLowerCase();
+  const rows=copies.filter(c=>!q||c.Title.toLowerCase().includes(q)||c.Barcode.toLowerCase().includes(q));
+  $('#copyList').innerHTML=rows.map(c=>`<div class="opt ${selCopy&&selCopy.CopyID===c.CopyID?'sel':''}" data-id="${c.CopyID}"><span><b>${esc(c.Title)}</b> <small>${esc(c.Barcode)}</small></span><small>${esc(c.CategoryName)}・可借 ${c.LoanDays} 天</small></div>`).join('')||'<div class="empty">沒有可借的副本</div>';
+  $$('#copyList .opt').forEach(o=>o.onclick=()=>{selCopy=copies.find(c=>c.CopyID==o.dataset.id);renderCopy();preview()});
+}
+function addDays(n){const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function preview(){
+  const ok=selMem&&selCopy; $('#btnLoan').disabled=!ok;
+  $('#loanPreview').innerHTML=ok?`${esc(selMem.FullName)} 借《${esc(selCopy.Title)}》，應還日 <span>${fmt(addDays(selCopy.LoanDays))}</span>`:(selMem?`已選讀者：${esc(selMem.FullName)}，請選擇副本`:'請先選擇讀者與副本');
+}
+$('#memQ').oninput=renderMem; $('#copyQ').oninput=renderCopy;
+$('#btnLoan').onclick=async()=>{
+  if(!await confirmBox('確認借出',`<p>讀者：<b>${esc(selMem.FullName)}</b><br>資源：<b>${esc(selCopy.Title)}</b>（${esc(selCopy.Barcode)}）<br>應還日：<b>${fmt(addDays(selCopy.LoanDays))}</b></p>`,'確認借出'))return;
+  try{const r=await api('/api/loans',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({member_id:selMem.MemberID,copy_id:selCopy.CopyID})});
+    toast(`借出完成：${r.member} 借《${r.title}》，應還日 ${fmt(r.due_date)}`,'ok'); $('#copyQ').value=''; await loadLoan();}catch(e){err(e)}
+};
+
+// ---------- 歸還續借 ----------
+let openRows=[],openF='all';
+async function loadReturn(){openRows=await api('/api/loans/open');renderOpen()}
+function renderOpen(){
+  const q=$('#openQ').value.trim();
+  const rows=openRows.filter(r=>(openF==='all'||r.Overdue)&&(!q||r.FullName.includes(q)||r.Title.includes(q)||r.Barcode.includes(q)));
+  $('#openBody').innerHTML=rows.map(r=>`<tr><td>${r.LoanID}</td><td><b>${esc(r.FullName)}</b></td><td>${esc(r.Title)}</td><td class="muted">${esc(r.Barcode)}</td><td>${fmt(r.LoanDate)}</td><td>${fmt(r.DueDate)}</td><td class="num">${r.RenewCount}</td><td>${r.Overdue?'<span class="pill bad">逾期</span>':'<span class="pill ok">借閱中</span>'}</td>
+    <td style="white-space:nowrap"><button class="btn sm" data-a="ret" data-id="${r.LoanID}">歸還</button> <button class="btn orange sm" data-a="ren" data-id="${r.LoanID}" ${r.Overdue||r.RenewCount>=2?'disabled':''}>續借</button></td></tr>`).join('')||'<tr><td colspan="9" class="empty">沒有符合的借閱</td></tr>';
+  $$('#openBody button').forEach(b=>b.onclick=()=>act(b.dataset.a,+b.dataset.id));
+}
+async function act(a,id){
+  const r=openRows.find(x=>x.LoanID===id);
+  if(a==='ret'){
+    if(!await confirmBox('確認歸還',`<p><b>${esc(r.FullName)}</b> 歸還《${esc(r.Title)}》（${esc(r.Barcode)}）<br>歸還日將記為今天。</p>`,'確認歸還','')) return;
+    try{await api(`/api/loans/${id}/return`,{method:'POST'});toast('歸還完成','ok');loadReturn().catch(err)}catch(e){err(e)}
+  }else{
+    if(!await confirmBox('確認續借',`<p><b>${esc(r.FullName)}</b> 續借《${esc(r.Title)}》<br>目前應還日 ${fmt(r.DueDate)}，已續借 ${r.RenewCount} 次（最多 2 次）。</p>`,'確認續借'))return;
+    try{const j=await api(`/api/loans/${id}/renew`,{method:'POST'});toast(`續借完成：應還日 ${fmt(j.old_due)} → ${fmt(j.new_due)}`,'ok');loadReturn().catch(err)}catch(e){err(e)}
+  }
+}
+$('#openQ').oninput=renderOpen;
+$$('#p-return .chip').forEach(c=>c.onclick=()=>{openF=c.dataset.f;$$('#p-return .chip').forEach(x=>x.classList.toggle('on',x===c));renderOpen()});
+
+// ---------- 逾期 ----------
+async function loadOverdue(){
+  const rows=await api('/api/loans/overdue'); $('#navOver').textContent=rows.length;
+  $('#overBody').innerHTML=rows.map(r=>`<tr><td>${r.LoanID}</td><td><b>${esc(r.FullName)}</b></td><td>${esc(r.Phone||'')}</td><td class="muted">${esc(r.Email||'')}</td><td>${esc(r.Title)}</td><td class="muted">${esc(r.Barcode)}</td><td>${fmt(r.DueDate)}</td><td class="num"><span class="pill ${r.DaysOverdue>30?'bad':'mid'}">${r.DaysOverdue} 天</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">目前沒有逾期</td></tr>';
+}
+
+// ---------- 讀者 ----------
+let allMems=[];
+async function loadMember(){
+  if(!allMems.length){allMems=await api('/api/members');$('#memSel').innerHTML='<option value="">— 請選擇讀者 —</option>'+allMems.map(m=>`<option value="${m.MemberID}">#${m.MemberID} ${esc(m.FullName)}（${esc(m.MemberType)}）${m.IsActive?'':'・停用'}</option>`).join('')}
+  await showMember();
+}
+async function showMember(){
+  const id=$('#memSel').value;
+  if(!id){$('#memInfo').innerHTML='';$('#mlBody').innerHTML='<tr><td colspan="8" class="empty">請先選擇讀者</td></tr>';return}
+  const m=allMems.find(x=>x.MemberID==id); const rows=await api(`/api/members/${id}/loans`);
+  const n=s=>rows.filter(r=>r.Status===s).length;
+  $('#memInfo').innerHTML=`<div class="who"><div class="av">${esc(m.FullName[0])}</div><div><div style="font-size:18px;font-weight:700">${esc(m.FullName)} ${m.IsActive?'<span class="pill ok">有效</span>':'<span class="pill gray">停用</span>'}</div><div class="muted">${esc(m.MemberType)}${m.Department?'・'+esc(m.Department):''}・${esc(m.Email||'')}</div></div>
+   <div class="mini"><div><b>${rows.length}</b>總借閱</div><div><b>${n('借閱中')}</b>借閱中</div><div><b style="color:#b4472f">${n('逾期未還')}</b>逾期</div></div></div>`;
+  const tg={'已歸還':'gray','借閱中':'ok','逾期未還':'bad'};
+  $('#mlBody').innerHTML=rows.map(r=>`<tr><td>${r.LoanID}</td><td>${esc(r.Title)}</td><td class="muted">${esc(r.Barcode)}</td><td>${fmt(r.LoanDate)}</td><td>${fmt(r.DueDate)}</td><td>${fmt(r.ReturnDate)||'—'}</td><td class="num">${r.RenewCount}</td><td><span class="pill ${tg[r.Status]}">${r.Status}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">這位讀者沒有借閱紀錄</td></tr>';
+}
+$('#memSel').onchange=()=>showMember().catch(err);
+
+// ---------- 統計 ----------
+async function loadStats(){
+  const s=await api('/api/stats');
+  const total=s.categories.reduce((a,b)=>a+b.LoanCount,0);
+  $('#stTotal').innerHTML=`${total}<small>次</small>`;
+  $('#stTypes').textContent=s.member_types.map(t=>`${t.MemberType} ${t.LoanCount}`).join('・');
+  const mx=Math.max(1,...s.categories.map(c=>c.LoanCount));
+  $('#stCat').innerHTML=s.categories.map(c=>`<div class="vb"><div class="n">${c.LoanCount}</div><div class="bar" style="height:${c.LoanCount/mx*78}%"></div><div class="lb">${esc(c.CategoryName)}</div></div>`).join('');
+  $('#stRank').innerHTML=s.top.slice(0,3).map((t,i)=>`<div class="rk"><div class="no">${i+1}</div><div class="tt">${esc(t.Title)}</div><div class="ss">借閱 ${t.LoanCount} 次</div></div>`).join('');
+  const mt=Math.max(1,...s.top.map(t=>t.LoanCount));
+  $('#stTop').innerHTML=s.top.map(t=>`<div class="row"><div class="nm">${esc(t.Title)}</div><div class="tr"><div class="fl" style="width:${t.LoanCount/mt*100}%"></div></div><div class="num"><b>${t.LoanCount}</b></div></div>`).join('');
+}
+
+// ---------- 預約 ----------
+async function loadResv(){
+  const rows=await api('/api/reservations');const tg={'等待中':'mid','已通知':'navy','已完成':'ok','已取消':'gray'};
+  $('#resvBody').innerHTML=rows.map(r=>`<tr><td>${r.ReservationID}</td><td><b>${esc(r.FullName)}</b></td><td>${esc(r.Title)}</td><td>${fmt(r.ReserveDate)}</td><td><span class="pill ${tg[r.ReserveStatus]||'gray'}">${esc(r.ReserveStatus)}</span></td></tr>`).join('');
+}
+
+// ---------- 啟動 ----------
+(async()=>{
+  try{const h=await api('/api/health');
+    $('#dbDot').className='dot '+(h.ok?'ok':'bad');$('#dbState').textContent='展示版（資料快照）';
+    if(!h.ok){$('#offline').style.display='block';$('#offline').textContent='資料庫連線失敗：'+(h.error||'')}
+  }catch(e){$('#dbDot').className='dot bad';$('#dbState').textContent='後端未啟動';$('#offline').style.display='block'}
+  try{cats=await api('/api/categories');cats.forEach((c,i)=>catIdx[c.CategoryName]=i)}catch(e){}
+  go('home');
+})();
+</script>
+</body>
+</html>

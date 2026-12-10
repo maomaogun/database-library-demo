@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.laccdb
+verify_log.txt
