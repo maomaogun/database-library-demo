@@ -4,7 +4,7 @@
 資料庫：data/CampusResourceSystem.accdb（MS Access，經 ODBC 連線）
 每個功能對應 sql/ 資料夾中的一個 .sql 檔，全部使用參數（?）傳值，避免 SQL injection。
 """
-import os, re, datetime as dt
+import os, re, time, datetime as dt
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 SQL_DIR = os.path.join(BASE, "sql")
-DB_PATH = os.environ.get("CRS_DB", os.path.join(BASE, "data", "CampusResourceSystem.accdb"))
+DB_PATH = os.environ.get("CRS_DB", os.path.normpath(os.path.join(BASE, "..", "database", "CampusResourceSystem.accdb")))
 BACKEND = os.environ.get("CRS_BACKEND", "access")   # access（正式）/ sqlite（僅供開發測試）
 MAX_RENEW = 2
 
@@ -28,6 +28,7 @@ if BACKEND == "sqlite":
         return dt.date.fromisoformat(str(v)[:10])
 else:
     import pyodbc
+    pyodbc.pooling = False   # Access 驅動程式在連線池＋多執行緒下不穩定，關閉連線池
     def connect():
         return pyodbc.connect(r"DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=" + DB_PATH + ";", autocommit=False)
     def to_db_date(d): return dt.datetime(d.year, d.month, d.day)
@@ -46,26 +47,63 @@ def load_sql(name):
         _sql_cache[name] = (text, body.strip())
     return _sql_cache[name][1]
 
+import threading as _th
+from concurrent.futures import ThreadPoolExecutor as _Pool
+# Access 是檔案型資料庫：所有資料庫操作都交給同一條專用執行緒、共用一個連線，
+# 依序處理（避免多執行緒同時存取、也省去每次重新連線的時間）
+_db_pool = _Pool(max_workers=1, thread_name_prefix="access-db")
+_db_conn = None
+
+def _in_db_thread(fn):
+    global _db_conn
+    for attempt in (1, 2):
+        try:
+            if _db_conn is None:
+                _db_conn = connect()
+            return fn(_db_conn)
+        except Exception:
+            try:
+                if _db_conn is not None: _db_conn.close()
+            except Exception:
+                pass
+            _db_conn = None
+            if attempt == 2:
+                raise
+            time.sleep(0.3)
+
+def _run(fn):
+    return _db_pool.submit(_in_db_thread, fn).result()
+
 def query(name, params=()):
-    cn = connect()
-    try:
+    def fn(cn):
         cur = cn.cursor()
         cur.execute(load_sql(name), params)
         cols = [c[0] for c in cur.description]
-        return [dict(zip(cols, r)) for r in cur.fetchall()]
-    finally:
-        cn.close()
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        cur.close()
+        return rows
+    return _run(fn)
 
 def execute(name, params=()):
-    cn = connect()
-    try:
+    def fn(cn):
         cur = cn.cursor()
-        cur.execute(load_sql(name), params)
-        n = cur.rowcount
-        cn.commit()
-        return n
-    finally:
-        cn.close()
+        try:
+            cur.execute(load_sql(name), params)
+            n = cur.rowcount
+            cn.commit()
+            return n
+        except Exception:
+            cn.rollback()
+            raise
+        finally:
+            cur.close()
+    # 寫入不自動重試，避免重複寫入
+    def once(cn_fn=fn):
+        global _db_conn
+        if _db_conn is None:
+            _db_conn = connect()
+        return cn_fn(_db_conn)
+    return _db_pool.submit(once).result()
 
 def today():
     return dt.date.today()
@@ -89,13 +127,22 @@ def clean(rows):
 # ---------------- API ----------------
 app = FastAPI(title="校園圖書與學習資源借閱管理系統 API")
 
+APP_ID = "jieyuequ-library"
+
 @app.get("/api/health")
 def health():
     try:
         query("categories")
-        return {"ok": True, "backend": BACKEND, "db": DB_PATH}
+        return {"ok": True, "app": APP_ID, "backend": BACKEND, "db": DB_PATH}
     except Exception as e:
-        return {"ok": False, "backend": BACKEND, "db": DB_PATH, "error": str(e)}
+        return {"ok": False, "app": APP_ID, "backend": BACKEND, "db": DB_PATH, "error": repr(e)}
+
+@app.post("/api/shutdown")
+def shutdown():
+    """由網頁的「結束系統」或「關閉系統.bat」呼叫：回應後結束後端程式"""
+    import threading
+    threading.Timer(0.6, lambda: os._exit(0)).start()
+    return {"ok": True}
 
 @app.get("/api/summary")
 def summary():

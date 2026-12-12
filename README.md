@@ -11,13 +11,14 @@
 ## 正式版（讀寫 Access 資料庫）
 
 1. 按右上角 **Code → Download ZIP**，下載後**先解壓縮**
-2. 進入 `app` 資料夾，雙擊 `start.bat`
-3. 瀏覽器會自動開啟 `http://127.0.0.1:8000`，左下角顯示「已連線 Access 資料庫」即成功
+2. 雙擊根目錄的 **`啟動系統.bat`** → 自動檢查環境、啟動後端並開啟瀏覽器 `http://127.0.0.1:8000`
+3. 網頁上的借閱、續借、歸還會直接寫入 `database/CampusResourceSystem.accdb`，重新整理後資料仍在
+4. 結束：網頁右下角「結束系統」或雙擊 **`關閉系統.bat`**
+5. 還原原始資料：雙擊 **`還原原始資料.bat`**
 
-- 已附免安裝 Python（`app/python`），不需要安裝任何東西、不需要網路
-- 需要 Windows 與 64 位元 Microsoft Access 連線元件（裝有 64 位元 Office 的電腦通常已有）；若沒有，會自動改開展示版
-- 黑色視窗不要關閉，關閉即停止後端
-- 還原資料：把 `app/data/CampusResourceSystem_原始備份.accdb` 複製並覆蓋 `CampusResourceSystem.accdb`
+- 已附免安裝 Python（`app/python`），不需安裝、不需網路、不需系統管理員權限
+- 需要 Windows 與 64 位元 Microsoft Access 連線元件（裝有 64 位元 Office 的電腦通常已有）；缺少時會說明並提供安裝連結或改開展示版
+- 詳細說明見 `使用說明.txt`
 
 ## 架構
 
@@ -28,7 +29,7 @@ FastAPI 後端（app/backend.py）
    │  讀取 app/sql/*.sql，以 ? 參數代入（防止 SQL injection）
 pyodbc ＋ Microsoft Access ODBC Driver
    │
-app/data/CampusResourceSystem.accdb（6 張資料表）
+database/CampusResourceSystem.accdb（6 張資料表）
 ```
 
 ## 功能與 SQL

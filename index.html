@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>借閱趣｜校園圖書與學習資源借閱管理系統（展示版）</title>
-<meta name="claude:search" content="A demo web front end for a campus library and learning-resource lending system, built for a database course group project. Users browse resource cards, register loans, return or renew items, see overdue lists, member histories, loan statistics and reservations, and view the SQL behind each screen. Warm cream editorial style with navy and terracotta accents and geometric illustrations; data is a snapshot exported from an MS Access database.">
 <style>
 /* VOICE: 溫暖、像校園刊物的編輯風；IDEA: 圖書館借閱櫃台的一本手冊；PICTURE: 幾何插畫的資源卡；COLOUR: 米白底、深藍主色、陶橘重點；TYPE: 正黑體＋Georgia 數字 */
 :root{
@@ -274,7 +273,7 @@ footer.site{max-width:1240px;margin:0 auto;padding:0 24px 30px;color:var(--muted
     <div class="tbl"><table><thead><tr><th>編號</th><th>讀者</th><th>名稱</th><th>預約日</th><th>狀態</th></tr></thead><tbody id="resvBody"></tbody></table></div>
   </section>
 </main>
-<footer class="site"><span>第 1 組｜MS Access＋SQL 期末專題</span><span class="status"><span class="dot" id="dbDot"></span><span id="dbState">連線中…</span>・<span id="today"></span></span></footer>
+<footer class="site"><span>第 1 組｜MS Access＋SQL 期末專題</span><span class="status"><span class="dot" id="dbDot"></span><span id="dbState">連線中…</span>・<span id="today"></span><button class="btn ghost sm" id="btnQuit" style="display:none;margin-left:10px">結束系統</button></span></footer>
 
 <div class="modal-bg" id="modal"><div class="modal"><header><h4 id="mTitle"></h4><button class="btn ghost sm" onclick="closeModal()">✕</button></header><div class="body" id="mBody"></div><footer id="mFoot"></footer></div></div>
 <div class="toast" id="toast"></div>
@@ -548,12 +547,20 @@ async function loadResv(){
   $('#resvBody').innerHTML=rows.map(r=>`<tr><td>${r.ReservationID}</td><td><b>${esc(r.FullName)}</b></td><td>${esc(r.Title)}</td><td>${fmt(r.ReserveDate)}</td><td><span class="pill ${tg[r.ReserveStatus]||'gray'}">${esc(r.ReserveStatus)}</span></td></tr>`).join('');
 }
 
+// ---------- 結束系統 ----------
+$('#btnQuit').onclick=async()=>{
+  if(!await confirmBox('結束系統','<p>確定要結束系統嗎？<br>資料都已存在 Access 資料庫中，下次執行「啟動系統.bat」即可繼續使用。</p>','結束系統'))return;
+  try{await api('/api/shutdown',{method:'POST'})}catch(e){}
+  document.body.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;font-family:inherit;text-align:center;padding:24px"><div><h1 style="color:#1f3550;margin:0 0 12px">系統已結束</h1><p style="color:#7a7266;font-size:16px">資料已儲存在 database\\CampusResourceSystem.accdb。<br>可以關閉這個分頁；要再次使用，請執行「啟動系統.bat」。</p></div></div>';
+};
+
 // ---------- 啟動 ----------
 (async()=>{
   try{const h=await api('/api/health');
     $('#dbDot').className='dot '+(h.ok?'ok':'bad');$('#dbState').textContent='展示版（資料快照）';
     if(!h.ok){$('#offline').style.display='block';$('#offline').textContent='資料庫連線失敗：'+(h.error||'')}
-  }catch(e){$('#dbDot').className='dot bad';$('#dbState').textContent='後端未啟動';$('#offline').style.display='block'}
+    if(h.app){$('#btnQuit').style.display='inline-flex'}
+  }catch(e){$('#dbDot').className='dot bad';$('#dbState').textContent='後端未啟動';$('#offline').style.display='block';$('#offline').textContent='後端沒有在執行。請執行資料夾中的「啟動系統.bat」。'}
   try{cats=await api('/api/categories');cats.forEach((c,i)=>catIdx[c.CategoryName]=i)}catch(e){}
   go('home');
 })();
